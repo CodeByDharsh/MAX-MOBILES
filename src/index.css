@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --color-matte-black: #0D0D0D;
+  --color-surface: #171717;
+  --color-surface-hover: #1F1F1F;
+  --color-gold: #D4AF37;
+  --color-gold-light: #F3DA82;
+  --color-gold-dark: #A6831E;
+  --color-muted: #A1A1AA;
+  --font-display: "Outfit", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: #0D0D0D;
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #0D0D0D;
+    color: #FFFFFF;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.gold-gradient-text {
+  background: linear-gradient(120deg, #F6E299 0%, #D4AF37 45%, #B88E1F 75%, #F0D475 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gold-gradient-bg {
+  background: linear-gradient(135deg, #F0D475 0%, #D4AF37 50%, #A9841F 100%);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.max-diagonal-pattern {
+  background-image: repeating-linear-gradient(
+    -52deg,
+    rgba(212, 175, 55, 0.055) 0px,
+    rgba(212, 175, 55, 0.055) 1px,
+    transparent 1px,
+    transparent 26px
+  );
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out both;
+}
