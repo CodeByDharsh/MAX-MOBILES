@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Search, ShoppingCart, Menu, X, MapPin } from 'lucide-react';
 
 const MOBILE_NAV_LINKS = [
@@ -11,12 +11,13 @@ const MOBILE_NAV_LINKS = [
   { label: 'Contact', to: '/contact' },
 ];
 
-export default function TopHeader() {
+export default function TopHeader({ searchQuery = '', onSearchChange }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [feedback, setFeedback] = useState('');
   const searchInputRef = useRef(null);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (mobileSearchOpen && searchInputRef.current) {
@@ -30,14 +31,23 @@ export default function TopHeader() {
     return () => clearTimeout(timer);
   }, [feedback]);
 
+  const handleQueryInput = (value) => {
+    onSearchChange?.(value);
+  };
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
     const trimmed = searchQuery.trim();
     if (!trimmed) {
-      setFeedback('Type a phone, brand, or gadget to search — live stock search coming soon.');
-      return;
+      setFeedback('Type a phone, brand, storage, or gadget to filter Today\'s Stock.');
     }
-    setFeedback(`Search for "${trimmed}" ready — live inventory will connect soon.`);
+  };
+
+  const handleClearSearch = () => {
+    onSearchChange?.('');
   };
 
   const handleCartClick = () => {
@@ -85,11 +95,21 @@ export default function TopHeader() {
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleQueryInput(e.target.value)}
                 placeholder="Search mobiles, gadgets..."
                 aria-label="Search mobiles and gadgets"
                 className="w-full bg-transparent text-sm text-white placeholder-[#A1A1AA] focus:outline-none"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label="Clear search"
+                  className="ml-1.5 text-[#A1A1AA] hover:text-white transition-colors shrink-0 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </form>
 
             {/* Mobile search toggle button */}
@@ -151,14 +171,24 @@ export default function TopHeader() {
                 ref={searchInputRef}
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleQueryInput(e.target.value)}
                 placeholder="Search mobiles, gadgets, brands..."
                 aria-label="Search mobiles and gadgets"
                 className="w-full bg-transparent text-sm text-white placeholder-[#A1A1AA] focus:outline-none"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label="Clear search"
+                  className="mr-2 text-[#A1A1AA] hover:text-white shrink-0 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="submit"
-                className="ml-2 rounded-full bg-[#D4AF37] px-3 py-1 text-xs font-semibold text-[#0D0D0D] shrink-0 cursor-pointer"
+                className="rounded-full bg-[#D4AF37] px-3 py-1 text-xs font-semibold text-[#0D0D0D] shrink-0 cursor-pointer"
               >
                 Go
               </button>
@@ -166,7 +196,7 @@ export default function TopHeader() {
           </div>
         )}
 
-        {/* Transient status notice for search/cart clicks */}
+        {/* Transient status notice for cart clicks */}
         {feedback && (
           <div
             role="status"

@@ -60,11 +60,8 @@ export default function BrandsRow({ selectedBrand, onSelectBrand }) {
             className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#171717] border border-[#D4AF37]/35 px-4 py-2.5 animate-fade-in"
           >
             <p className="text-xs sm:text-sm text-[#E4E4E7]">
-              Filtering by{' '}
-              <span className="font-semibold text-[#D4AF37]">{selectedBrand}</span>{' '}
-              <span className="text-[#A1A1AA]">
-                — pre-owned {selectedBrand} stock listing coming soon.
-              </span>
+              Filtering Today&apos;s Stock by{' '}
+              <span className="font-semibold text-[#D4AF37]">{selectedBrand}</span>
             </p>
             <button
               type="button"

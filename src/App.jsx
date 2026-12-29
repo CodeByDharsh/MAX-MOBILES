@@ -5,8 +5,9 @@ import NavBar from './components/NavBar.jsx';
 import BrandsRow from './components/BrandsRow.jsx';
 import TodaysStockBanner from './components/TodaysStockBanner.jsx';
 import PlaceholderPage from './pages/PlaceholderPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
 
-function HomePage() {
+function HomePage({ searchQuery, onClearSearch }) {
   const [selectedBrand, setSelectedBrand] = useState(null);
 
   return (
@@ -17,25 +18,43 @@ function HomePage() {
         onSelectBrand={setSelectedBrand}
       />
 
-      {/* Layer 4 – Today's Stock (Large Hero Thumbnail + Placeholder Section) */}
-      <TodaysStockBanner selectedBrand={selectedBrand} />
+      {/* Layer 4 – Today's Stock (Large Hero Thumbnail + Live Supabase Products) */}
+      <TodaysStockBanner
+        selectedBrand={selectedBrand}
+        searchQuery={searchQuery}
+        onClearBrand={() => setSelectedBrand(null)}
+        onClearSearch={onClearSearch}
+      />
     </>
   );
 }
 
 export default function App() {
+  const [searchQuery, setSearchQuery] = useState('');
+
   return (
     <div className="min-h-screen flex flex-col bg-[#0D0D0D] text-white">
-      {/* Layer 1 – Top Header */}
-      <TopHeader />
+      {/* Layer 1 – Top Header (no Admin link) */}
+      <TopHeader
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
 
-      {/* Layer 2 – Navigation Bar */}
+      {/* Layer 2 – Navigation Bar (no Admin link) */}
       <NavBar />
 
       {/* Main Content */}
       <main className="flex-1">
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route
+            path="/"
+            element={
+              <HomePage
+                searchQuery={searchQuery}
+                onClearSearch={() => setSearchQuery('')}
+              />
+            }
+          />
           <Route
             path="/gadgets"
             element={
@@ -81,6 +100,8 @@ export default function App() {
               />
             }
           />
+          {/* Hidden Admin Dashboard Route (not linked anywhere in customer UI) */}
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
