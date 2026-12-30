@@ -1,38 +1,121 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Heart } from 'lucide-react';
+import useFavorites from '../hooks/useFavorites.js';
 
-const NAV_ITEMS = [
-  { label: 'Home', to: '/' },
-  { label: 'Gadgets', to: '/gadgets' },
-  { label: 'Mobiles', to: '/mobiles' },
-  { label: 'Game', to: '/game' },
-  { label: 'Accessories', to: '/accessories' },
-  { label: 'Contact', to: '/contact' },
-];
+function scrollToElement(id) {
+  const attempt = (retriesLeft = 8) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (retriesLeft > 0) {
+      setTimeout(() => attempt(retriesLeft - 1), 60);
+    }
+  };
+  attempt();
+}
 
-export default function NavBar() {
+export default function NavBar({ selectedCategory, onSelectCategory }) {
+  const favorites = useFavorites();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const handleCategoryClick = (category) => {
+    const nextCategory =
+      location.pathname === '/' && selectedCategory === category ? null : category;
+    onSelectCategory?.(nextCategory);
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+    scrollToElement('stock-grid');
+  };
+
+  const handleScrollLink = (targetId) => {
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+    scrollToElement(targetId);
+  };
+
+  const isMobilesActive =
+    location.pathname === '/' && selectedCategory === 'Mobiles';
+  const isGadgetsActive =
+    location.pathname === '/' && selectedCategory === 'Gadgets';
+
+  const baseItemClass =
+    'relative shrink-0 whitespace-nowrap px-3.5 sm:px-5 py-3.5 text-xs sm:text-[13px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1428A0] border-b-2';
+
   return (
     <nav
       aria-label="Primary navigation"
-      className="w-full bg-[#121212] border-b border-white/[0.08]"
+      className="w-full bg-white border-b border-[#E5E5E5]"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2.5 sm:py-3">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) =>
-                `relative shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold tracking-wide transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
-                  isActive
-                    ? 'text-[#0D0D0D] gold-gradient-bg shadow-[0_0_16px_rgba(212,175,55,0.28)]'
-                    : 'text-[#E4E4E7] bg-transparent hover:bg-[#171717] hover:text-[#D4AF37]'
-                }`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+        <div className="flex items-center gap-1 sm:gap-3 overflow-x-auto no-scrollbar">
+          {/* 1. MOBILES */}
+          <button
+            type="button"
+            onClick={() => handleCategoryClick('Mobiles')}
+            aria-pressed={isMobilesActive}
+            className={`${baseItemClass} ${
+              isMobilesActive
+                ? 'text-black border-black'
+                : 'text-[#555555] border-transparent hover:text-black'
+            }`}
+          >
+            MOBILES
+          </button>
+
+          {/* 2. GADGETS */}
+          <button
+            type="button"
+            onClick={() => handleCategoryClick('Gadgets')}
+            aria-pressed={isGadgetsActive}
+            className={`${baseItemClass} ${
+              isGadgetsActive
+                ? 'text-black border-black'
+                : 'text-[#555555] border-transparent hover:text-black'
+            }`}
+          >
+            GADGETS
+          </button>
+
+          {/* 3. CONTACT */}
+          <button
+            type="button"
+            onClick={() => handleScrollLink('contact-footer')}
+            className={`${baseItemClass} text-[#555555] border-transparent hover:text-black`}
+          >
+            CONTACT
+          </button>
+
+          {/* 4. SAVED */}
+          <NavLink
+            to="/saved"
+            className={({ isActive }) =>
+              `${baseItemClass} inline-flex items-center gap-1.5 ${
+                isActive
+                  ? 'border-black text-black'
+                  : 'border-transparent text-[#555555] hover:text-black'
+              }`
+            }
+          >
+            <Heart className="h-3.5 w-3.5" />
+            <span>SAVED</span>
+            {favorites.length > 0 && (
+              <span className="rounded-full bg-[#F5F5F7] px-1.5 py-0.5 text-[10px] leading-none text-black">
+                {favorites.length}
+              </span>
+            )}
+          </NavLink>
+
+          {/* 5. FAQ */}
+          <button
+            type="button"
+            onClick={() => handleScrollLink('faq-section')}
+            className={`${baseItemClass} text-[#555555] border-transparent hover:text-black`}
+          >
+            FAQ
+          </button>
         </div>
       </div>
     </nav>

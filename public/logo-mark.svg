@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 44" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="maxGold" x1="0" y1="0" x2="64" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7C96F" />
+      <stop offset="50%" stop-color="#C9A227" />
+      <stop offset="100%" stop-color="#9E7B16" />
+    </linearGradient>
+  </defs>
+  <!-- Left M/A ascending bars -->
+  <path d="M4 38L22 6H31L13 38H4Z" fill="url(#maxGold)" />
+  <path d="M18 38L32 13L41 13L27 38H18Z" fill="url(#maxGold)" />
+  <!-- Center peak -->
+  <path d="M29 38L37 23L45 38H39L37 33.5L35 38H29Z" fill="#000000" />
+  <!-- Right X strokes -->
+  <path d="M35 6H44L60 38H51L35 6Z" fill="url(#maxGold)" />
+  <path d="M51 6H60L48 25L43.5 17.5L51 6Z" fill="url(#maxGold)" />
+</svg>

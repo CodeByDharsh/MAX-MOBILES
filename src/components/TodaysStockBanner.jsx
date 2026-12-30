@@ -1,18 +1,17 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Sparkles,
-  Smartphone,
-  Headphones,
-  Gamepad2,
-  Laptop,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   PackageOpen,
-  Clock,
-  ShieldCheck,
   AlertCircle,
   X,
   Image as ImageIcon,
+  Heart,
 } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { useReveal } from '../hooks/useReveal.js';
+import useFavorites, { toggleFavorite } from '../hooks/useFavorites.js';
 
 function formatPriceINR(value) {
   const num = Number(value);
@@ -24,57 +23,156 @@ function formatPriceINR(value) {
   }).format(num);
 }
 
+const BRAND_ALIASES = {
+  apple: ['apple', 'iphone', 'ipad', 'macbook', 'airpods', 'watch'],
+  samsung: ['samsung', 'galaxy'],
+  oneplus: ['oneplus', 'one plus', 'nord'],
+  xiaomi: ['xiaomi', 'redmi', 'mi', 'poco'],
+  vivo: ['vivo', 'iqoo'],
+  oppo: ['oppo'],
+  realme: ['realme'],
+  nothing: ['nothing', 'cmf'],
+  google: ['google', 'pixel'],
+};
+
+const ANNOUNCEMENTS = [
+  'Mobiles & Gadgets Updated Daily',
+  'Quality-Checked Smartphones & Gadgets',
+  'Exchange Your Old Phone In-Store',
+  'Visit MAX MOBILES — OMR Chennai',
+];
+
+const OFFER_SLIDES = [
+  {
+    id: 'arrivals',
+    eyebrow: 'Daily Drop • OMR Chennai',
+    title: 'Latest Arrivals',
+    subtitle: 'Quality-checked smartphones & flagships updated every day.',
+    cta: 'Shop Now',
+    image: '/offers/iphone-arrival.jpeg',
+    bgClass: 'from-[#F5F5F7] via-[#F7F7F9] to-[#EEF2FF]',
+  },
+  {
+    id: 'exchange',
+    eyebrow: 'Instant Valuation',
+    title: 'Exchange Offers',
+    subtitle: 'Trade in your old phone at Thoraipakkam for top upgrade value.',
+    cta: 'Shop Now',
+    image: '/offers/samsung-exchange.jpeg',
+    bgClass: 'from-[#F5F5F7] via-[#F8F7FA] to-[#F3E8FF]',
+  },
+  {
+    id: 'emi',
+    eyebrow: 'Flexible Monthly Plans',
+    title: 'Easy EMI Available',
+    subtitle: 'Upgrade today on mobiles, gaming consoles & laptops.',
+    cta: 'Shop Now',
+    image: '/offers/gaming-emi.jpeg',
+    bgClass: 'from-[#F5F5F7] via-[#F6F8FA] to-[#E0F2FE]',
+  },
+];
+
+function matchesBrandFilter(product, selectedBrand) {
+  if (!selectedBrand) return true;
+  const normalizedSelected = selectedBrand.trim().toLowerCase();
+  const searchable = [product.brand, product.name, product.category]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  const aliases = BRAND_ALIASES[normalizedSelected];
+  if (aliases) {
+    return aliases.some((alias) => searchable.includes(alias));
+  }
+  return searchable.includes(normalizedSelected);
+}
+
+function matchesCategoryFilter(product, selectedCategory) {
+  if (!selectedCategory) return true;
+  const cat = (product.category || '').trim().toLowerCase();
+  const name = (product.name || '').trim().toLowerCase();
+  const target = selectedCategory.trim().toLowerCase();
+
+  if (target === 'mobiles') {
+    return cat.includes('mobile') || cat.includes('phone') || name.includes('iphone');
+  }
+  if (target === 'gadgets') {
+    return (
+      cat.includes('gadget') ||
+      cat.includes('watch') ||
+      cat.includes('tablet') ||
+      cat.includes('ipad') ||
+      cat.includes('laptop') ||
+      cat.includes('audio') ||
+      cat.includes('game') ||
+      cat.includes('console') ||
+      cat.includes('accessor')
+    );
+  }
+  return cat.includes(target);
+}
+
 export default function TodaysStockBanner({
+  products = [],
+  loading = false,
+  error = '',
   selectedBrand = null,
+  selectedCategory = null,
   searchQuery = '',
   onClearBrand,
+  onClearCategory,
   onClearSearch,
 }) {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(isSupabaseConfigured);
-  const [error, setError] = useState('');
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const touchStartX = useRef(null);
+  const stockReveal = useReveal();
+  const favorites = useFavorites();
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
-      return;
+    if (isPaused) return;
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % OFFER_SLIDES.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [isPaused]);
+
+  const handleTouchStart = (e) => {
+    touchStartX.current = e.touches[0].clientX;
+    setIsPaused(true);
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current === null) return;
+    const diff = touchStartX.current - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 40) {
+      setActiveSlide((prev) =>
+        diff > 0
+          ? (prev + 1) % OFFER_SLIDES.length
+          : (prev - 1 + OFFER_SLIDES.length) % OFFER_SLIDES.length,
+      );
     }
-
-    let mounted = true;
-    setLoading(true);
-    setError('');
-
-    supabase
-      .from('products')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .then(({ data, error: fetchError }) => {
-        if (!mounted) return;
-        if (fetchError) {
-          setError(fetchError.message);
-        } else {
-          setProducts(data || []);
-        }
-        setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    touchStartX.current = null;
+    setIsPaused(false);
+  };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredProducts = useMemo(() => {
+    const tokens = normalizedQuery
+      .split(/\s+/)
+      .filter(Boolean);
+
     return products.filter((product) => {
-      if (selectedBrand) {
-        const productBrand = (product.brand || '').trim().toLowerCase();
-        if (productBrand !== selectedBrand.toLowerCase()) {
-          return false;
-        }
+      if (!matchesBrandFilter(product, selectedBrand)) {
+        return false;
       }
 
-      if (normalizedQuery) {
+      if (!matchesCategoryFilter(product, selectedCategory)) {
+        return false;
+      }
+
+      if (tokens.length > 0) {
         const haystack = [
           product.name,
           product.brand,
@@ -87,152 +185,187 @@ export default function TodaysStockBanner({
           .join(' ')
           .toLowerCase();
 
-        if (!haystack.includes(normalizedQuery)) {
+        if (!tokens.every((token) => haystack.includes(token))) {
           return false;
         }
       }
 
       return true;
     });
-  }, [products, selectedBrand, normalizedQuery]);
+  }, [products, selectedBrand, selectedCategory, normalizedQuery]);
 
-  const hasActiveFilter = Boolean(selectedBrand || normalizedQuery);
+  const hasActiveFilter = Boolean(selectedBrand || selectedCategory || normalizedQuery);
 
   return (
-    <section
-      aria-labelledby="todays-stock-heading"
-      className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10 space-y-6 sm:space-y-8"
-    >
-      {/* Large Hero Thumbnail Card */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-[#D4AF37]/30 bg-[#141414] shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
-        {/* Dark-gold gradient showcase background */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(ellipse_80%_75%_at_80%_30%,rgba(212,175,55,0.22)_0%,rgba(166,131,30,0.08)_38%,rgba(13,13,13,0)_75%)]"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(115deg,#0D0D0D_0%,#141414_48%,rgba(212,175,55,0.13)_100%)]"
-        />
-        <div aria-hidden="true" className="absolute inset-0 max-diagonal-pattern opacity-80" />
-        {/* Top metallic sheen hairline */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/70 to-transparent"
-        />
-
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center gap-8 px-6 py-10 sm:px-10 sm:py-14 lg:px-14 lg:py-16 min-h-[290px] sm:min-h-[340px] lg:min-h-[390px]">
-          {/* Left Copy Column */}
-          <div className="lg:col-span-7 space-y-4 sm:space-y-5 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#D4AF37]/12 border border-[#D4AF37]/35 px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#F3DA82]">
-              <Sparkles className="h-3.5 w-3.5 text-[#D4AF37]" />
-              <span>OMR Chennai • Daily Showcase</span>
-            </div>
-
-            <h1
-              id="todays-stock-heading"
-              className="font-display text-4xl sm:text-5xl lg:text-6xl xl:text-[4.25rem] font-black uppercase tracking-tight leading-[1.03] gold-gradient-text"
-            >
-              TODAY&apos;S STOCK
-            </h1>
-
-            <p className="font-display text-lg sm:text-xl lg:text-2xl font-bold text-white tracking-wide">
-              Fresh Pre-Owned Arrivals — Updated Daily
-            </p>
-
-            <p className="text-sm sm:text-base text-[#A1A1AA] max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Handpicked second-hand smartphones, gaming consoles, laptops, and audio gear —
-              quality checked and priced fairly at MAX MOBILES.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3 pt-2">
-              <span className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-[#171717]/90 border border-white/10 px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium text-white">
-                <ShieldCheck className="h-4 w-4 text-[#D4AF37]" />
-                Quality Checked
-              </span>
-              <span className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-[#171717]/90 border border-white/10 px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium text-white">
-                <Clock className="h-4 w-4 text-[#D4AF37]" />
-                Updated Daily
-              </span>
-            </div>
-          </div>
-
-          {/* Right Dark-Gold Showcase Graphic */}
-          <div className="lg:col-span-5 flex items-center justify-center">
-            <div className="relative w-full max-w-[320px] sm:max-w-[360px] aspect-square flex items-center justify-center">
-              {/* Outer subtle gold halo ring */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-4 rounded-full border border-[#D4AF37]/20 bg-[radial-gradient(circle,rgba(212,175,55,0.14)_0%,transparent_70%)]"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-11 rounded-full border border-dashed border-[#D4AF37]/25"
-              />
-
-              {/* Center Emblem Card */}
-              <div className="relative z-10 h-28 w-28 sm:h-32 sm:w-32 rounded-2xl overflow-hidden bg-[#101010] border border-[#D4AF37]/60 shadow-[0_0_45px_rgba(212,175,55,0.28)]">
-                <img
-                  src="/maxmobi.jpeg"
-                  alt="MAX MOBILES Emblem"
-                  className="h-full w-full object-cover scale-105"
-                />
-              </div>
-
-              {/* Surrounding Category Tiles */}
-              <div className="absolute top-3 left-6 sm:left-8 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-[#171717]/95 border border-[#D4AF37]/30 text-[#F3DA82] shadow-lg backdrop-blur-sm">
-                <Smartphone className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div className="absolute top-5 right-5 sm:right-6 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-[#171717]/95 border border-[#D4AF37]/30 text-[#F3DA82] shadow-lg backdrop-blur-sm">
-                <Laptop className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div className="absolute bottom-5 left-5 sm:left-6 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-[#171717]/95 border border-[#D4AF37]/30 text-[#F3DA82] shadow-lg backdrop-blur-sm">
-                <Gamepad2 className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div className="absolute bottom-3 right-6 sm:right-8 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-[#171717]/95 border border-[#D4AF37]/30 text-[#F3DA82] shadow-lg backdrop-blur-sm">
-                <Headphones className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-            </div>
-          </div>
+    <div className="bg-white">
+      {/* Subtle Scrolling Announcement Strip */}
+      <div
+        aria-label="Store announcements"
+        className="announcement-strip w-full overflow-hidden bg-[#F5F5F7] border-b border-[#E5E5E5] py-2"
+      >
+        <div className="announcement-track text-[11px] sm:text-xs font-medium text-[#555555] tracking-wide">
+          {[...ANNOUNCEMENTS, ...ANNOUNCEMENTS].map((text, idx) => (
+            <span key={idx} className="inline-flex items-center whitespace-nowrap px-6">
+              <span className="h-1 w-1 rounded-full bg-[#1428A0] mr-3" />
+              {text}
+            </span>
+          ))}
         </div>
       </div>
 
-      {/* Live Products Section */}
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Compact Auto-Sliding / Swipeable Offer & Deals Carousel */}
+      <section
+        aria-label="Featured offers and deals"
+        className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-2 sm:pb-4"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-[#E5E5E5] bg-[#F5F5F7]">
+          <div
+            className="flex transition-transform duration-500 ease-out"
+            style={{ transform: `translateX(-${activeSlide * 100}%)` }}
+          >
+            {OFFER_SLIDES.map((slide) => (
+              <div
+                key={slide.id}
+                className={`w-full shrink-0 bg-gradient-to-r ${slide.bgClass}`}
+              >
+                <div className="grid grid-cols-12 items-center gap-3 sm:gap-6 px-5 py-5 sm:px-10 sm:py-7 lg:px-14 lg:py-8 min-h-[170px] sm:min-h-[210px] lg:min-h-[235px]">
+                  <div className="col-span-7 sm:col-span-8 space-y-2 sm:space-y-3">
+                    <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#1428A0]">
+                      {slide.eyebrow}
+                    </p>
+                    <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-extrabold tracking-[-0.025em] text-black leading-tight">
+                      {slide.title}
+                    </h1>
+                    <p className="text-xs sm:text-sm lg:text-base text-[#555555] max-w-lg line-clamp-2">
+                      {slide.subtitle}
+                    </p>
+                    <div className="pt-1">
+                      <a
+                        href="#stock-grid"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-black hover:bg-[#1428A0] px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors"
+                      >
+                        <span>{slide.cta}</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="col-span-5 sm:col-span-4 flex items-center justify-end pr-2 sm:pr-4">
+                    <div className="h-28 w-28 sm:h-40 sm:w-40 lg:h-44 lg:w-44 overflow-hidden rounded-2xl bg-white border border-[#E5E5E5] shadow-sm">
+                      <img
+                        src={slide.image}
+                        alt={slide.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Prev/Next Arrows */}
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSlide((prev) => (prev - 1 + OFFER_SLIDES.length) % OFFER_SLIDES.length)
+            }
+            aria-label="Previous offer slide"
+            className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 h-8 w-8 items-center justify-center rounded-full bg-white/90 border border-[#E5E5E5] text-black shadow-xs hover:border-black transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSlide((prev) => (prev + 1) % OFFER_SLIDES.length)}
+            aria-label="Next offer slide"
+            className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 h-8 w-8 items-center justify-center rounded-full bg-white/90 border border-[#E5E5E5] text-black shadow-xs hover:border-black transition-colors cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Dot Indicators */}
+        <div className="mt-2.5 flex items-center justify-center gap-1.5" role="tablist" aria-label="Offer slides">
+          {OFFER_SLIDES.map((slide, idx) => {
+            const isActive = idx === activeSlide;
+            return (
+              <button
+                key={slide.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-label={`Show ${slide.title}`}
+                onClick={() => setActiveSlide(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  isActive ? 'w-6 bg-black' : 'w-1.5 bg-[#D4D4D8] hover:bg-[#A1A1AA]'
+                }`}
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Studio Product Grid */}
+      <section
+        id="stock-grid"
+        ref={stockReveal.ref}
+        aria-labelledby="available-stock-heading"
+        className={`scroll-mt-24 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16 space-y-8 reveal ${
+          stockReveal.visible ? 'reveal-visible' : ''
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E5] pb-5">
           <div>
-            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white">
+            <h2
+              id="available-stock-heading"
+              className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-black"
+            >
               Available Mobiles &amp; Gadgets
             </h2>
-            <p className="text-xs sm:text-sm text-[#A1A1AA] mt-0.5">
+            <p className="mt-1 text-sm text-[#555555]">
               {loading
                 ? 'Loading latest arrivals...'
                 : hasActiveFilter
                   ? `Showing ${filteredProducts.length} of ${products.length} item${products.length === 1 ? '' : 's'}`
-                  : `${products.length} pre-owned item${products.length === 1 ? '' : 's'} available`}
+                  : `${products.length} verified device${products.length === 1 ? '' : 's'} ready in store`}
             </p>
           </div>
 
           {hasActiveFilter && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 animate-fade-in">
+              {selectedCategory && (
+                <button
+                  type="button"
+                  onClick={() => onClearCategory?.()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-black px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1428A0] transition-colors cursor-pointer"
+                >
+                  {selectedCategory}
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
               {selectedBrand && (
                 <button
                   type="button"
                   onClick={() => onClearBrand?.()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-3 py-1 text-xs font-semibold text-[#F3DA82] hover:bg-[#D4AF37]/25 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] border border-black/30 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-black hover:text-white transition-colors cursor-pointer"
                 >
-                  Brand: {selectedBrand}
-                  <X className="h-3 w-3" />
+                  {selectedBrand}
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
               {normalizedQuery && (
                 <button
                   type="button"
                   onClick={() => onClearSearch?.()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#171717] border border-white/15 px-3 py-1 text-xs font-medium text-white hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-3.5 py-1.5 text-xs font-semibold text-black hover:border-black transition-colors cursor-pointer"
                 >
                   Search: &ldquo;{searchQuery.trim()}&rdquo;
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
@@ -241,16 +374,16 @@ export default function TodaysStockBanner({
 
         {/* Loading Skeleton */}
         {loading && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 xl:grid-cols-6">
             {[1, 2, 3, 4].map((slot) => (
               <div
-                key={slot}
-                className="rounded-2xl bg-[#171717] border border-white/[0.06] p-3 sm:p-4 animate-pulse"
+              key={slot}
+              className="rounded-2xl border border-[#E5E5E5] bg-[#F7F7F7] p-3 animate-pulse sm:rounded-3xl sm:p-5"
               >
-                <div className="aspect-[4/3] w-full rounded-xl bg-[#222222] mb-3.5" />
-                <div className="h-2.5 w-1/3 rounded bg-[#D4AF37]/25 mb-2" />
-                <div className="h-4 w-3/4 rounded bg-white/10 mb-3" />
-                <div className="h-3 w-1/2 rounded bg-white/[0.06]" />
+              <div className="mb-3 aspect-square w-full rounded-xl bg-[#EAEAEA] sm:mb-5 sm:rounded-2xl" />
+              <div className="mx-auto mb-3 h-4 w-3/4 rounded bg-[#E0E0E0]" />
+              <div className="mx-auto mb-4 h-4 w-1/3 rounded bg-[#E5E5E5] sm:mb-5" />
+                <div className="h-9 w-28 mx-auto rounded-full bg-[#E0E0E0]" />
               </div>
             ))}
           </div>
@@ -260,141 +393,135 @@ export default function TodaysStockBanner({
         {!loading && error && (
           <div
             role="alert"
-            className="rounded-2xl bg-[#171717] border border-red-500/30 px-6 py-8 text-center"
+            className="rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] px-6 py-12 text-center"
           >
-            <AlertCircle className="h-8 w-8 text-red-400 mx-auto mb-2.5" />
-            <p className="text-sm font-semibold text-white">Unable to load Today&apos;s Stock</p>
-            <p className="text-xs text-[#A1A1AA] mt-1 max-w-md mx-auto">{error}</p>
+            <AlertCircle className="h-8 w-8 text-[#555555] mx-auto mb-3" />
+            <p className="text-base font-semibold text-black">
+              Unable to load Today&apos;s Stock
+            </p>
+            <p className="text-sm text-[#555555] mt-1 max-w-md mx-auto">{error}</p>
           </div>
         )}
 
         {/* Empty State */}
         {!loading && !error && filteredProducts.length === 0 && (
-          <div className="rounded-2xl bg-[#171717] border border-dashed border-[#D4AF37]/30 px-6 py-12 sm:py-16 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0D0D0D] border border-[#D4AF37]/30 text-[#D4AF37] mb-4">
-              <PackageOpen className="h-7 w-7" />
+          <div className="rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] px-6 py-16 text-center animate-fade-in">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white border border-[#E5E5E5] text-black mb-4">
+              <PackageOpen className="h-6 w-6" />
             </div>
 
-            <h3 className="font-display text-lg sm:text-xl font-bold text-white max-w-xl mx-auto">
-              {hasActiveFilter
-                ? 'No matching devices found'
-                : 'No stock uploaded yet — fresh arrivals coming soon'}
+            <h3 className="font-display text-xl font-bold text-black max-w-lg mx-auto">
+              {selectedBrand
+                ? `No ${selectedBrand} stock added yet — check back soon or WhatsApp us to request!`
+                : hasActiveFilter
+                  ? 'No matching devices found'
+                  : 'No stock listed yet'}
             </h3>
 
-            <p className="mt-2 text-sm text-[#A1A1AA] max-w-md mx-auto">
+            <p className="mt-2 text-sm text-[#555555] max-w-md mx-auto">
               {hasActiveFilter
-                ? 'Try clearing the active brand or search filter to see all available arrivals.'
-                : 'Daily pre-owned arrivals, prices, photos, and condition details will appear here automatically once added.'}
+                ? 'Tap "View all stock" to browse all available arrivals in our Thoraipakkam store.'
+                : 'New devices added by the store will appear here automatically.'}
             </p>
 
             {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClearBrand?.();
-                  onClearSearch?.();
-                }}
-                className="mt-5 inline-flex items-center gap-2 rounded-full gold-gradient-bg px-5 py-2 text-xs sm:text-sm font-bold text-[#0D0D0D] hover:brightness-110 transition-all cursor-pointer"
-              >
-                Clear All Filters
-              </button>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearBrand?.();
+                    onClearCategory?.();
+                    onClearSearch?.();
+                  }}
+                  className="inline-flex items-center rounded-full bg-black px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1428A0] transition-colors cursor-pointer"
+                >
+                  View all stock
+                </button>
+                <a
+                  href={`https://wa.me/917305685950?text=${encodeURIComponent(
+                    `Hi MAX MOBILES, I'm looking for ${selectedBrand || selectedCategory || searchQuery || 'pre-owned stock'}.`,
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-6 py-2.5 text-sm font-semibold text-black transition-colors"
+                >
+                  WhatsApp us
+                </a>
+              </div>
             )}
           </div>
         )}
 
-        {/* Black-and-Gold Product Cards Grid */}
+        {/* Clean Studio-Style Product Grid with gentle hover zoom + shadow lift */}
         {!loading && !error && filteredProducts.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 xl:grid-cols-6">
             {filteredProducts.map((product) => {
-              const stockCount = Number(product.stock ?? 0);
-              const inStock = stockCount > 0;
+              const isSaved = favorites.some(
+                (favorite) => String(favorite.id) === String(product.id),
+              );
 
               return (
                 <article
                   key={product.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl bg-[#171717] border border-[#D4AF37]/20 hover:border-[#D4AF37]/65 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_12px_32px_rgba(0,0,0,0.4)]"
+                  className="group relative flex flex-col rounded-2xl border border-[#E5E5E5] bg-[#F7F7F7] p-2.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-black/25 hover:bg-white hover:shadow-[0_18px_40px_rgba(0,0,0,0.08)] sm:rounded-2xl sm:p-3 lg:p-3"
                 >
-                  {/* Image Container */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0D0D0D] border-b border-white/[0.06]">
-                    {product.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#52525B]">
-                        <ImageIcon className="h-10 w-10" />
-                      </div>
-                    )}
-
-                    {/* Top Condition / Stock Badges */}
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                      {product.condition && (
-                        <span className="rounded-full bg-[#0D0D0D]/85 backdrop-blur-sm border border-[#D4AF37]/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F3DA82]">
-                          {product.condition}
-                        </span>
+                  <Link
+                    to={`/product/${product.id}`}
+                    state={{ product }}
+                    className="flex flex-1 flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0]"
+                  >
+                    {/* Studio Photo Frame */}
+                    <div className="mb-2 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#E5E5E5]/70 bg-white sm:mb-3">
+                      {product.image_url || product.image_urls?.[0] ? (
+                        <img
+                          src={product.image_url || product.image_urls[0]}
+                          alt={product.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                        />
+                      ) : (
+                        <ImageIcon className="h-10 w-10 text-[#A1A1AA]" />
                       )}
-                      <span
-                        className={`ml-auto rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm border ${
-                          inStock
-                            ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
-                            : 'bg-red-950/80 border-red-500/40 text-red-300'
-                        }`}
-                      >
-                        {inStock ? `${stockCount} in stock` : 'Sold out'}
-                      </span>
                     </div>
-                  </div>
 
-                  {/* Card Details */}
-                  <div className="flex flex-1 flex-col justify-between p-4 sm:p-5 gap-3">
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D4AF37]">
-                        {product.brand}
-                        {product.category ? ` • ${product.category}` : ''}
-                      </p>
-                      <h3 className="mt-1 font-display text-lg font-bold text-white leading-snug group-hover:text-[#F3DA82] transition-colors">
+                    {/* Minimal Editorial Info */}
+                    <div className="flex flex-1 flex-col items-center text-center">
+                      <h3 className="line-clamp-2 font-display text-xs font-semibold leading-snug tracking-[-0.015em] text-black transition-colors group-hover:text-[#1428A0] sm:text-sm">
                         {product.name}
                       </h3>
 
-                      {(product.storage || product.colour) && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {product.storage && (
-                            <span className="rounded-md bg-[#0D0D0D] border border-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#E4E4E7]">
-                              {product.storage}
-                            </span>
-                          )}
-                          {product.colour && (
-                            <span className="rounded-md bg-[#0D0D0D] border border-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#A1A1AA]">
-                              {product.colour}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                      <p className="mt-1 font-display text-sm font-bold text-black sm:mt-1.5 sm:text-base">
+                        {formatPriceINR(product.price)}
+                      </p>
 
-                    <div className="pt-3 border-t border-white/[0.06] flex items-end justify-between gap-2">
-                      <div>
-                        <span className="block text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                          Price
-                        </span>
-                        <span className="font-display text-xl font-black gold-gradient-text">
-                          {formatPriceINR(product.price)}
+                      <div className="mt-auto flex items-center justify-center gap-2 pt-2 sm:pt-3">
+                        <span className="inline-flex items-center justify-center rounded-full bg-black px-3 py-1.5 text-[10px] font-semibold text-white transition-colors duration-200 group-hover:bg-[#1428A0] sm:px-3.5 sm:py-2 sm:text-[11px]">
+                          View details
                         </span>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#D4AF37]/80">
-                        OMR Store
-                      </span>
                     </div>
-                  </div>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(product)}
+                    aria-pressed={isSaved}
+                    aria-label={`${isSaved ? 'Remove' : 'Save'} ${product.name} ${
+                      isSaved ? 'from' : 'to'
+                    } saved gadgets`}
+                    className="absolute right-5 top-5 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E5E5] bg-white/95 text-[#555555] shadow-sm transition-colors hover:text-[#1428A0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] sm:right-8 sm:top-8"
+                  >
+                    <Heart
+                      className={`h-4 w-4 ${
+                        isSaved ? 'fill-[#1428A0] text-[#1428A0]' : ''
+                      }`}
+                    />
+                  </button>
                 </article>
               );
             })}
           </div>
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

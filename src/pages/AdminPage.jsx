@@ -3,6 +3,7 @@ import {
   Lock,
   LogOut,
   Plus,
+  Pencil,
   Trash2,
   Upload,
   Loader2,
@@ -60,11 +61,15 @@ export default function AdminPage() {
 
   // Dashboard state
   const [form, setForm] = useState(INITIAL_FORM);
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [existingImageUrls, setExistingImageUrls] = useState([]);
+  const [removedImageUrls, setRemovedImageUrls] = useState([]);
+  const [imageFiles, setImageFiles] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const fileInputRef = useRef(null);
+  const formRef = useRef(null);
 
   // Products list state
   const [products, setProducts] = useState([]);
@@ -104,13 +109,10 @@ export default function AdminPage() {
     }
   }, [session]);
 
-  useEffect(() => {
-    return () => {
-      if (imagePreview) {
-        URL.revokeObjectURL(imagePreview);
-      }
-    };
-  }, [imagePreview]);
+  useEffect(
+    () => () => imagePreviews.forEach((preview) => URL.revokeObjectURL(preview)),
+    [imagePreviews],
+  );
 
   const fetchProducts = async () => {
     if (!supabase) return;
@@ -161,34 +163,107 @@ export default function AdminPage() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleImagesChange = (e) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0) return;
 
-    if (!file.type.startsWith('image/')) {
-      setStatusMessage({ type: 'error', text: 'Please select a valid image file (JPG, PNG, WebP).' });
+    const totalCount = existingImageUrls.length + selectedFiles.length;
+
+    if (!editingProduct && selectedFiles.length < 2) {
+      setStatusMessage({ type: 'error', text: 'Choose at least 2 photos for a product gallery.' });
+      e.target.value = '';
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setStatusMessage({ type: 'error', text: 'Image must be 5 MB or smaller.' });
+    if (totalCount > 5) {
+      setStatusMessage({
+        type: 'error',
+        text: `You can have at most 5 photos total (currently ${existingImageUrls.length} existing).`,
+      });
+      e.target.value = '';
       return;
     }
 
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    if (selectedFiles.some((file) => !file.type.startsWith('image/'))) {
+      setStatusMessage({ type: 'error', text: 'Please select valid image files (JPG, PNG, WebP).' });
+      e.target.value = '';
+      return;
+    }
+
+    if (selectedFiles.some((file) => file.size > 5 * 1024 * 1024)) {
+      setStatusMessage({ type: 'error', text: 'Each image must be 5 MB or smaller.' });
+      e.target.value = '';
+      return;
+    }
+
+    setImageFiles(selectedFiles);
+    setImagePreviews(selectedFiles.map((file) => URL.createObjectURL(file)));
+    e.target.value = '';
     setStatusMessage({ type: '', text: '' });
   };
 
-  const clearSelectedImage = () => {
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(null);
-    setImagePreview('');
+  const clearSelectedImages = () => {
+    setImageFiles([]);
+    setImagePreviews([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleAddProduct = async (e) => {
+  const removeSelectedImage = (index) => {
+    setImageFiles((files) => files.filter((_, fileIndex) => fileIndex !== index));
+    setImagePreviews((previews) =>
+      previews.filter((_, previewIndex) => previewIndex !== index),
+    );
+  };
+
+  const handleStartEdit = (product) => {
+    const collected = [];
+    const pushUrl = (url) => {
+      if (typeof url === 'string' && url.trim() && !collected.includes(url.trim())) {
+        collected.push(url.trim());
+      }
+    };
+    pushUrl(product.image_url);
+    if (Array.isArray(product.image_urls)) {
+      product.image_urls.forEach(pushUrl);
+    }
+
+    setEditingProduct(product);
+    setForm({
+      name: product.name || '',
+      brand: product.brand || 'Apple',
+      category: product.category || 'Mobiles',
+      storage: product.storage || '',
+      colour: product.colour || '',
+      condition: product.condition || 'Like New',
+      price: product.price != null ? String(product.price) : '',
+      stock: product.stock != null ? String(product.stock) : '1',
+      ...(Object.prototype.hasOwnProperty.call(product, 'description')
+        ? { description: product.description || '' }
+        : {}),
+    });
+    setExistingImageUrls(collected);
+    setRemovedImageUrls([]);
+    clearSelectedImages();
+    setConfirmDeleteId(null);
+    setStatusMessage({ type: '', text: '' });
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingProduct(null);
+    setForm(INITIAL_FORM);
+    setExistingImageUrls([]);
+    setRemovedImageUrls([]);
+    clearSelectedImages();
+    setStatusMessage({ type: '', text: '' });
+  };
+
+  const handleRemoveExistingImage = (url) => {
+    setExistingImageUrls((prev) => prev.filter((item) => item !== url));
+    setRemovedImageUrls((prev) => (prev.includes(url) ? prev : [...prev, url]));
+  };
+
+  const handleSaveProduct = async (e) => {
     e.preventDefault();
     if (!supabase) return;
 
@@ -210,17 +285,26 @@ export default function AdminPage() {
       setStatusMessage({ type: 'error', text: 'Please enter a valid stock count.' });
       return;
     }
+    if (!editingProduct && imageFiles.length === 1) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Choose at least 2 photos for a product gallery, or remove the remaining photo.',
+      });
+      return;
+    }
 
     setSubmitting(true);
 
-    try {
-      let imageUrl = '';
+    const uploadedPaths = [];
 
-      if (imageFile) {
+    try {
+      const newlyUploadedUrls = [];
+
+      for (const [index, imageFile] of imageFiles.entries()) {
         const sanitizedName = imageFile.name
           .toLowerCase()
           .replace(/[^a-z0-9.\-_]/g, '-');
-        const filePath = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${sanitizedName}`;
+        const filePath = `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}-${sanitizedName}`;
 
         const { error: uploadError } = await supabase.storage
           .from('product-images')
@@ -233,12 +317,18 @@ export default function AdminPage() {
           throw new Error(`Image upload failed: ${uploadError.message}`);
         }
 
+        uploadedPaths.push(filePath);
         const { data: publicUrlData } = supabase.storage
           .from('product-images')
           .getPublicUrl(filePath);
 
-        imageUrl = publicUrlData?.publicUrl || '';
+        if (!publicUrlData?.publicUrl) {
+          throw new Error(`Could not create a public URL for ${imageFile.name}.`);
+        }
+        newlyUploadedUrls.push(publicUrlData.publicUrl);
       }
+
+      const finalImageUrls = [...existingImageUrls, ...newlyUploadedUrls];
 
       const payload = {
         name: trimmedName,
@@ -249,30 +339,78 @@ export default function AdminPage() {
         condition: form.condition,
         price: parsedPrice,
         stock: parsedStock,
-        image_url: imageUrl || null,
+        image_url: finalImageUrls[0] || null,
+        image_urls: finalImageUrls,
+        ...(editingProduct && Object.prototype.hasOwnProperty.call(editingProduct, 'description')
+          ? { description: (form.description || '').trim() || null }
+          : {}),
       };
 
-      const { data: inserted, error: insertError } = await supabase
-        .from('products')
-        .insert([payload])
-        .select()
-        .single();
+      if (editingProduct) {
+        const { data: updated, error: updateError } = await supabase
+          .from('products')
+          .update(payload)
+          .eq('id', editingProduct.id)
+          .select()
+          .single();
 
-      if (insertError) {
-        throw new Error(`Could not save product: ${insertError.message}`);
+        if (updateError) {
+          throw new Error(`Could not update product: ${updateError.message}`);
+        }
+
+        if (removedImageUrls.length > 0) {
+          const pathsToRemove = removedImageUrls
+            .map(getStoragePathFromUrl)
+            .filter(Boolean);
+          if (pathsToRemove.length > 0) {
+            await supabase.storage.from('product-images').remove([...new Set(pathsToRemove)]);
+          }
+        }
+
+        setProducts((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        setEditingProduct(null);
+        setExistingImageUrls([]);
+        setRemovedImageUrls([]);
+        setForm(INITIAL_FORM);
+        clearSelectedImages();
+        setStatusMessage({
+          type: 'success',
+          text: `"${updated.name}" updated successfully.`,
+        });
+      } else {
+        const { data: inserted, error: insertError } = await supabase
+          .from('products')
+          .insert([payload])
+          .select()
+          .single();
+
+        if (insertError) {
+          throw new Error(`Could not save product: ${insertError.message}`);
+        }
+
+        setProducts((prev) => [inserted, ...prev]);
+        setForm(INITIAL_FORM);
+        clearSelectedImages();
+        setStatusMessage({
+          type: 'success',
+          text: `"${inserted.name}" added to Today's Stock.`,
+        });
       }
-
-      setProducts((prev) => [inserted, ...prev]);
-      setForm(INITIAL_FORM);
-      clearSelectedImage();
-      setStatusMessage({
-        type: 'success',
-        text: `"${inserted.name}" added to Today's Stock.`,
-      });
     } catch (err) {
+      let errorMessage = err.message || 'Something went wrong while saving the product.';
+      if (uploadedPaths.length > 0) {
+        const { error: cleanupError } = await supabase.storage
+          .from('product-images')
+          .remove(uploadedPaths);
+        if (cleanupError) {
+          errorMessage += ` Uploaded image cleanup failed: ${cleanupError.message}`;
+        }
+      }
       setStatusMessage({
         type: 'error',
-        text: err.message || 'Something went wrong while adding the product.',
+        text: errorMessage,
       });
     } finally {
       setSubmitting(false);
@@ -283,6 +421,7 @@ export default function AdminPage() {
     if (!supabase) return;
     setDeletingId(product.id);
     setStatusMessage({ type: '', text: '' });
+    let cleanupWarning = '';
 
     try {
       const { error } = await supabase
@@ -294,17 +433,27 @@ export default function AdminPage() {
         throw new Error(`Delete failed: ${error.message}`);
       }
 
-      // Attempt best-effort cleanup of the uploaded file from storage
-      const storagePath = getStoragePathFromUrl(product.image_url);
-      if (storagePath) {
-        await supabase.storage.from('product-images').remove([storagePath]);
+      // Attempt best-effort cleanup of all uploaded product images.
+      const storagePaths = [
+        product.image_url,
+        ...(Array.isArray(product.image_urls) ? product.image_urls : []),
+      ]
+        .map(getStoragePathFromUrl)
+        .filter(Boolean);
+      if (storagePaths.length > 0) {
+        const { error: cleanupError } = await supabase.storage
+          .from('product-images')
+          .remove([...new Set(storagePaths)]);
+        if (cleanupError) {
+          cleanupWarning = ` Image cleanup failed: ${cleanupError.message}`;
+        }
       }
 
       setProducts((prev) => prev.filter((item) => item.id !== product.id));
       setConfirmDeleteId(null);
       setStatusMessage({
-        type: 'success',
-        text: `"${product.name}" deleted.`,
+        type: cleanupWarning ? 'error' : 'success',
+        text: `"${product.name}" deleted.${cleanupWarning}`,
       });
     } catch (err) {
       setStatusMessage({
@@ -319,13 +468,13 @@ export default function AdminPage() {
   if (!isSupabaseConfigured) {
     return (
       <section className="mx-auto max-w-xl px-4 py-16">
-        <div className="rounded-2xl bg-[#171717] border border-red-500/30 p-8 text-center">
-          <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-          <h1 className="font-display text-2xl font-bold text-white">Supabase Not Configured</h1>
-          <p className="mt-2 text-sm text-[#A1A1AA]">
-            Add <code className="text-[#F3DA82]">VITE_SUPABASE_URL</code> and{' '}
-            <code className="text-[#F3DA82]">VITE_SUPABASE_PUBLISHABLE_KEY</code> to{' '}
-            <code className="text-[#F3DA82]">.env.local</code> and restart Vite.
+        <div className="rounded-3xl bg-[#F5F5F7] border border-red-200 p-8 text-center">
+          <AlertCircle className="h-10 w-10 text-red-600 mx-auto mb-3" />
+          <h1 className="font-display text-2xl font-bold text-black">Supabase Not Configured</h1>
+          <p className="mt-2 text-sm text-[#555555]">
+            Add <code className="text-black font-semibold">VITE_SUPABASE_URL</code> and{' '}
+            <code className="text-black font-semibold">VITE_SUPABASE_PUBLISHABLE_KEY</code> to{' '}
+            <code className="text-black font-semibold">.env.local</code> and restart Vite.
           </p>
         </div>
       </section>
@@ -335,7 +484,7 @@ export default function AdminPage() {
   if (authLoading) {
     return (
       <section className="mx-auto max-w-7xl px-4 py-20 flex items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-[#D4AF37]" />
+        <Loader2 className="h-7 w-7 animate-spin text-[#1428A0]" />
       </section>
     );
   }
@@ -343,28 +492,28 @@ export default function AdminPage() {
   // Logged-out view: Admin Login Form
   if (!session) {
     return (
-      <section className="mx-auto max-w-md px-4 sm:px-6 py-12 sm:py-16">
-        <div className="rounded-3xl bg-[#171717] border border-[#D4AF37]/30 p-7 sm:p-9 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
-          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0D0D0D] border border-[#D4AF37]/40 text-[#D4AF37]">
-            <Lock className="h-6 w-6" />
+      <section className="mx-auto max-w-md px-4 sm:px-6 py-14 sm:py-20">
+        <div className="rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] p-8 sm:p-10">
+          <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-white border border-[#E5E5E5] text-black">
+            <Lock className="h-5 w-5" />
           </div>
 
-          <div className="text-center mb-6">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37] mb-1">
+          <div className="text-center mb-7">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1428A0] mb-1">
               MAX MOBILES
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black">
               Admin Login
             </h1>
-            <p className="mt-1.5 text-sm text-[#A1A1AA]">
-              Sign in to manage daily pre-owned stock.
+            <p className="mt-1.5 text-sm text-[#555555]">
+              Sign in to manage daily device listings.
             </p>
           </div>
 
           {loginError && (
             <div
               role="alert"
-              className="mb-4 flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/35 px-3.5 py-2.5 text-xs sm:text-sm text-red-300"
+              className="mb-4 flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs sm:text-sm text-red-700"
             >
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{loginError}</span>
@@ -375,7 +524,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="admin-email"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Email
               </label>
@@ -387,14 +536,14 @@ export default function AdminPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@example.com"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-4 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70 transition-colors"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-4 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0] transition-colors"
               />
             </div>
 
             <div>
               <label
                 htmlFor="admin-password"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Password
               </label>
@@ -406,14 +555,14 @@ export default function AdminPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-4 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70 transition-colors"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-4 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0] transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={loginLoading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl gold-gradient-bg py-3 text-sm font-bold text-[#0D0D0D] hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-black hover:bg-[#1428A0] py-3 text-sm font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer"
             >
               {loginLoading ? (
                 <>
@@ -432,25 +581,25 @@ export default function AdminPage() {
 
   // Logged-in Admin Dashboard
   return (
-    <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+    <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-10">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E5E5E5]">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1428A0]">
             MAX MOBILES • Admin Console
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black mt-0.5">
             Stock Management
           </h1>
-          <p className="text-xs sm:text-sm text-[#A1A1AA] mt-0.5">
-            Signed in as <span className="text-white/90">{session.user?.email}</span>
+          <p className="text-xs sm:text-sm text-[#555555] mt-0.5">
+            Signed in as <span className="text-black font-medium">{session.user?.email}</span>
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center justify-center gap-2 self-start sm:self-auto rounded-full bg-[#171717] border border-white/15 hover:border-[#D4AF37]/60 hover:text-[#F3DA82] px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 self-start sm:self-auto rounded-full bg-white border border-[#E5E5E5] hover:border-black px-5 py-2.5 text-sm font-semibold text-black transition-colors cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
           Logout
@@ -461,17 +610,17 @@ export default function AdminPage() {
       {statusMessage.text && (
         <div
           role={statusMessage.type === 'error' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm animate-fade-in ${
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm animate-fade-in ${
             statusMessage.type === 'error'
-              ? 'bg-red-500/10 border-red-500/35 text-red-300'
-              : 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-[#F3DA82]'
+              ? 'bg-red-50 border-red-200 text-red-700'
+              : 'bg-[#EEF2FF] border-[#1428A0]/25 text-[#1428A0]'
           }`}
         >
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2 font-medium">
             {statusMessage.type === 'error' ? (
               <AlertCircle className="h-4 w-4 shrink-0" />
             ) : (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
             )}
             {statusMessage.text}
           </span>
@@ -479,31 +628,46 @@ export default function AdminPage() {
             type="button"
             onClick={() => setStatusMessage({ type: '', text: '' })}
             aria-label="Dismiss message"
-            className="text-current opacity-75 hover:opacity-100 cursor-pointer"
+            className="text-current opacity-70 hover:opacity-100 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* + Add New Gadget Form */}
-      <div className="rounded-2xl sm:rounded-3xl bg-[#171717] border border-[#D4AF37]/25 p-5 sm:p-8 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl gold-gradient-bg text-[#0D0D0D]">
-            <Plus className="h-5 w-5" />
+      {/* + Add / Edit Gadget Form */}
+      <div
+        ref={formRef}
+        className="scroll-mt-24 rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] p-6 sm:p-8"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-white">
+              {editingProduct ? <Pencil className="h-4 w-4" /> : <Plus className="h-5 w-5" />}
+            </div>
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-[-0.015em] text-black">
+              {editingProduct ? `Edit: ${editingProduct.name}` : '+ Add New Gadget'}
+            </h2>
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-            + Add New Gadget
-          </h2>
+
+          {editingProduct && (
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="rounded-full bg-white border border-[#E5E5E5] hover:border-black px-4 py-1.5 text-xs font-semibold text-black transition-colors cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          )}
         </div>
 
-        <form onSubmit={handleAddProduct} className="space-y-5">
+        <form onSubmit={handleSaveProduct} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {/* Name */}
             <div className="sm:col-span-2 lg:col-span-1">
               <label
                 htmlFor="prod-name"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Name *
               </label>
@@ -515,7 +679,7 @@ export default function AdminPage() {
                 value={form.name}
                 onChange={handleFieldChange}
                 placeholder="e.g. iPhone 15 Pro"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>
 
@@ -523,7 +687,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-brand"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Brand *
               </label>
@@ -536,7 +700,7 @@ export default function AdminPage() {
                 value={form.brand}
                 onChange={handleFieldChange}
                 placeholder="Apple"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
               <datalist id="brand-options">
                 {BRANDS.map((brand) => (
@@ -549,7 +713,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-category"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Category *
               </label>
@@ -558,7 +722,7 @@ export default function AdminPage() {
                 name="category"
                 value={form.category}
                 onChange={handleFieldChange}
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -572,7 +736,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-storage"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Storage
               </label>
@@ -583,7 +747,7 @@ export default function AdminPage() {
                 value={form.storage}
                 onChange={handleFieldChange}
                 placeholder="e.g. 256GB"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>
 
@@ -591,7 +755,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-colour"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Colour
               </label>
@@ -602,7 +766,7 @@ export default function AdminPage() {
                 value={form.colour}
                 onChange={handleFieldChange}
                 placeholder="e.g. Natural Titanium"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>
 
@@ -610,7 +774,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-condition"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Condition *
               </label>
@@ -619,7 +783,7 @@ export default function AdminPage() {
                 name="condition"
                 value={form.condition}
                 onChange={handleFieldChange}
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               >
                 {CONDITIONS.map((cond) => (
                   <option key={cond} value={cond}>
@@ -633,7 +797,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-price"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Price (₹) *
               </label>
@@ -647,7 +811,7 @@ export default function AdminPage() {
                 value={form.price}
                 onChange={handleFieldChange}
                 placeholder="e.g. 64999"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>
 
@@ -655,7 +819,7 @@ export default function AdminPage() {
             <div>
               <label
                 htmlFor="prod-stock"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
                 Stock *
               </label>
@@ -669,70 +833,129 @@ export default function AdminPage() {
                 value={form.stock}
                 onChange={handleFieldChange}
                 placeholder="1"
-                className="w-full rounded-xl bg-[#0D0D0D] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-[#D4AF37]/70"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>
+
+            {/* Existing Photos (Edit Mode) */}
+            {editingProduct && existingImageUrls.length > 0 && (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <p className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-2">
+                  Current Uploaded Photos ({existingImageUrls.length})
+                </p>
+                <div className="flex gap-3 overflow-x-auto pb-1">
+                  {existingImageUrls.map((url, index) => (
+                    <div
+                      key={url}
+                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E5E5E5] bg-white"
+                    >
+                      <img
+                        src={url}
+                        alt={`Current photo ${index + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExistingImage(url)}
+                        aria-label={`Remove current photo ${index + 1}`}
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-white hover:bg-red-600 transition-colors cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Image Upload */}
             <div className="sm:col-span-2 lg:col-span-3">
               <label
-                htmlFor="prod-image"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] mb-1.5"
+                htmlFor="prod-images"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
-                Product Image (uploads to <code className="text-[#D4AF37]">product-images</code> bucket)
+                {editingProduct
+                  ? `Add More Photos (up to ${Math.max(0, 5 - existingImageUrls.length)} more; uploads to `
+                  : 'Product Photos (2–5 images, up to 5 MB each; uploads to '}
+                <code className="text-[#1428A0]">product-images</code>
+                {editingProduct ? ')' : ')'}
               </label>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <label
-                  htmlFor="prod-image"
-                  className="flex flex-1 cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#D4AF37]/40 bg-[#0D0D0D] px-4 py-5 text-sm text-[#A1A1AA] hover:border-[#D4AF37] hover:text-[#F3DA82] transition-colors"
+                  htmlFor="prod-images"
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#CCCCCC] bg-white px-4 py-5 text-sm text-[#555555] hover:border-[#1428A0] hover:text-black transition-colors"
                 >
-                  <Upload className="h-5 w-5 text-[#D4AF37] shrink-0" />
+                  <Upload className="h-5 w-5 text-[#1428A0] shrink-0" />
                   <span className="truncate">
-                    {imageFile ? imageFile.name : 'Choose an image (JPG, PNG, WebP — max 5 MB)'}
+                    {imageFiles.length > 0
+                      ? `${imageFiles.length} new photo${imageFiles.length === 1 ? '' : 's'} selected`
+                      : editingProduct
+                        ? 'Upload additional photos (optional)'
+                        : 'Choose 2–5 photos (JPG, PNG, WebP — max 5 MB each)'}
                   </span>
                   <input
                     ref={fileInputRef}
-                    id="prod-image"
+                    id="prod-images"
                     type="file"
                     accept="image/*"
-                    onChange={handleImageChange}
+                    multiple
+                    onChange={handleImagesChange}
                     className="sr-only"
                   />
                 </label>
 
-                {imagePreview && (
-                  <div className="relative h-24 w-24 shrink-0 rounded-xl overflow-hidden border border-[#D4AF37]/40 bg-[#0D0D0D]">
-                    <img
-                      src={imagePreview}
-                      alt="Preview"
-                      className="h-full w-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={clearSelectedImage}
-                      aria-label="Remove selected image"
-                      className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#0D0D0D]/85 text-white hover:text-[#D4AF37] cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
               </div>
+              {imagePreviews.length > 0 && (
+                <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+                  {imagePreviews.map((preview, index) => (
+                    <div
+                      key={preview}
+                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E5E5E5] bg-white"
+                    >
+                      <img
+                        src={preview}
+                        alt={`Product photo ${index + 1} preview`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeSelectedImage(index)}
+                        aria-label={`Remove photo ${index + 1}`}
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-white hover:bg-black cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="pt-2 flex justify-end">
+          <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
+            {editingProduct && (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                disabled={submitting}
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-6 py-3 text-sm font-semibold text-black transition-colors cursor-pointer disabled:opacity-60"
+              >
+                Cancel
+              </button>
+            )}
             <button
               type="submit"
               disabled={submitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl gold-gradient-bg px-7 py-3 text-sm font-bold text-[#0D0D0D] hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer shadow-[0_0_24px_rgba(212,175,55,0.22)]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-black hover:bg-[#1428A0] px-7 py-3 text-sm font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer"
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving Product...
+                  {editingProduct ? 'Saving Changes...' : 'Saving Product...'}
                 </>
+              ) : editingProduct ? (
+                'Save Changes'
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
@@ -748,8 +971,8 @@ export default function AdminPage() {
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Package className="h-5 w-5 text-[#D4AF37]" />
-            <h2 className="font-display text-xl font-bold text-white">
+            <Package className="h-5 w-5 text-black" />
+            <h2 className="font-display text-xl font-bold text-black">
               Existing Products ({products.length})
             </h2>
           </div>
@@ -758,7 +981,7 @@ export default function AdminPage() {
             type="button"
             onClick={fetchProducts}
             disabled={productsLoading}
-            className="text-xs font-semibold text-[#D4AF37] hover:text-[#F3DA82] transition-colors cursor-pointer disabled:opacity-50"
+            className="rounded-full bg-[#F5F5F7] border border-[#E5E5E5] hover:border-black px-4 py-1.5 text-xs font-semibold text-black transition-colors cursor-pointer disabled:opacity-50"
           >
             {productsLoading ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -767,21 +990,21 @@ export default function AdminPage() {
         {productsError && (
           <div
             role="alert"
-            className="rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-3 text-sm text-red-300"
+            className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
           >
             Could not load products: {productsError}
           </div>
         )}
 
         {productsLoading && products.length === 0 ? (
-          <div className="flex items-center justify-center py-12 rounded-2xl bg-[#171717] border border-white/[0.06]">
-            <Loader2 className="h-6 w-6 animate-spin text-[#D4AF37]" />
+          <div className="flex items-center justify-center py-12 rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5]">
+            <Loader2 className="h-6 w-6 animate-spin text-[#1428A0]" />
           </div>
         ) : products.length === 0 ? (
-          <div className="rounded-2xl bg-[#171717] border border-dashed border-white/10 px-6 py-12 text-center">
-            <Smartphone className="h-8 w-8 text-[#A1A1AA] mx-auto mb-2.5" />
-            <p className="text-sm font-medium text-white">No products in inventory yet</p>
-            <p className="text-xs text-[#A1A1AA] mt-1">
+          <div className="rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] px-6 py-12 text-center">
+            <Smartphone className="h-8 w-8 text-[#555555] mx-auto mb-2.5" />
+            <p className="text-sm font-semibold text-black">No products in inventory yet</p>
+            <p className="text-xs text-[#555555] mt-1">
               Use the &ldquo;+ Add New Gadget&rdquo; form above to publish today&apos;s stock.
             </p>
           </div>
@@ -794,17 +1017,17 @@ export default function AdminPage() {
               return (
                 <article
                   key={product.id}
-                  className="flex gap-4 rounded-2xl bg-[#171717] border border-white/[0.08] hover:border-[#D4AF37]/35 p-4 transition-colors"
+                  className="flex gap-4 rounded-2xl bg-[#F7F7F7] border border-[#E5E5E5] hover:border-black/30 p-4 transition-colors"
                 >
-                  <div className="h-24 w-24 shrink-0 rounded-xl overflow-hidden bg-[#0D0D0D] border border-white/[0.06] flex items-center justify-center">
-                    {product.image_url ? (
+                  <div className="h-24 w-24 shrink-0 rounded-xl overflow-hidden bg-white border border-[#E5E5E5] flex items-center justify-center">
+                    {product.image_url || product.image_urls?.[0] ? (
                       <img
-                        src={product.image_url}
+                        src={product.image_url || product.image_urls[0]}
                         alt={product.name}
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <ImageIcon className="h-6 w-6 text-[#52525B]" />
+                      <ImageIcon className="h-6 w-6 text-[#A1A1AA]" />
                     )}
                   </div>
 
@@ -812,39 +1035,39 @@ export default function AdminPage() {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-widest text-[#D4AF37]">
+                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#1428A0]">
                             {product.brand} • {product.category}
                           </span>
-                          <h3 className="font-display text-base font-bold text-white truncate">
+                          <h3 className="font-display text-base font-bold text-black truncate">
                             {product.name}
                           </h3>
                         </div>
-                        <span className="font-display text-sm sm:text-base font-extrabold text-[#F3DA82] shrink-0">
+                        <span className="font-display text-sm sm:text-base font-bold text-black shrink-0">
                           {formatPriceINR(product.price)}
                         </span>
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-[#A1A1AA]">
+                      <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-[#555555]">
                         {product.storage && (
-                          <span className="rounded-md bg-[#0D0D0D] border border-white/[0.06] px-2 py-0.5">
+                          <span className="rounded-full bg-white border border-[#E5E5E5] px-2.5 py-0.5">
                             {product.storage}
                           </span>
                         )}
                         {product.colour && (
-                          <span className="rounded-md bg-[#0D0D0D] border border-white/[0.06] px-2 py-0.5">
+                          <span className="rounded-full bg-white border border-[#E5E5E5] px-2.5 py-0.5">
                             {product.colour}
                           </span>
                         )}
                         {product.condition && (
-                          <span className="rounded-md bg-[#0D0D0D] border border-[#D4AF37]/25 text-[#F3DA82] px-2 py-0.5">
+                          <span className="rounded-full bg-white border border-[#E5E5E5] text-black font-medium px-2.5 py-0.5">
                             {product.condition}
                           </span>
                         )}
                         <span
-                          className={`rounded-md px-2 py-0.5 border ${
+                          className={`rounded-full px-2.5 py-0.5 border font-medium ${
                             Number(product.stock) > 0
-                              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-                              : 'bg-red-500/10 border-red-500/25 text-red-300'
+                              ? 'bg-[#EEF2FF] border-[#1428A0]/20 text-[#1428A0]'
+                              : 'bg-red-50 border-red-200 text-red-700'
                           }`}
                         >
                           Stock: {product.stock ?? 0}
@@ -859,7 +1082,7 @@ export default function AdminPage() {
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
                             disabled={isDeleting}
-                            className="rounded-lg bg-white/[0.06] hover:bg-white/[0.12] px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
+                            className="rounded-full bg-white border border-[#E5E5E5] hover:border-black px-3.5 py-1.5 text-xs font-semibold text-black transition-colors cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -867,7 +1090,7 @@ export default function AdminPage() {
                             type="button"
                             onClick={() => handleDeleteProduct(product)}
                             disabled={isDeleting}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-red-600 hover:bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-60"
                           >
                             {isDeleting ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -878,14 +1101,24 @@ export default function AdminPage() {
                           </button>
                         </>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(product.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 px-3 py-1.5 text-xs font-semibold text-red-300 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Delete
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEdit(product)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] hover:border-black px-3.5 py-1.5 text-xs font-semibold text-black transition-colors cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(product.id)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white border border-red-200 hover:bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
