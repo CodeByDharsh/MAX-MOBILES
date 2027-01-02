@@ -15,6 +15,8 @@ import {
   Star,
   CreditCard,
   Award,
+  BatteryCharging,
+  RefreshCw,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
 import {
@@ -22,6 +24,7 @@ import {
   getProductPricing,
   CONDITION_GRADES,
   resolveConditionGrade,
+  isAppleIphone,
 } from '../lib/catalog.js';
 import { addToCart } from '../hooks/useCart.js';
 
@@ -157,6 +160,11 @@ export default function ProductDetailPage() {
     product.emi_monthly != null &&
     product.emi_monthly !== '' &&
     Number(product.emi_monthly) > 0;
+  const hasBatteryHealth = Boolean(product.battery_health?.trim());
+  const hasCycleCount =
+    product.cycle_count != null && product.cycle_count !== '' && Number(product.cycle_count) >= 0;
+  const showAppleBatteryStats =
+    isAppleIphone(product) && (hasBatteryHealth || hasCycleCount);
 
   const specs = [
     { label: 'Brand', value: product.brand },
@@ -464,6 +472,29 @@ export default function ProductDetailPage() {
               ))}
             </ul>
           </div>
+
+          {/* Apple / iPhone Battery Stats Pill Row */}
+          {showAppleBatteryStats && (
+            <div className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#F5F5F7] border border-[#E5E5E5] px-4 py-3 text-xs sm:text-sm">
+              {hasBatteryHealth && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-black">
+                  <BatteryCharging className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <span>Battery Health: {product.battery_health}</span>
+                </span>
+              )}
+              {hasBatteryHealth && hasCycleCount && (
+                <span aria-hidden="true" className="text-[#A1A1AA]">
+                  •
+                </span>
+              )}
+              {hasCycleCount && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-black tabular-nums">
+                  <RefreshCw className="h-3.5 w-3.5 text-[#1428A0] shrink-0" />
+                  <span>Cycle Count: {product.cycle_count}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Warranty Box (hidden or minimal when No Warranty / empty) */}
           {((product.warranty && product.warranty.trim().toLowerCase() !== 'no warranty') ||

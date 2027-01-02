@@ -6,6 +6,12 @@ export function parsePrice(val) {
   return Number.isFinite(num) ? num : 0;
 }
 
+export function isAppleIphone(item) {
+  const brand = (item?.brand || '').trim().toLowerCase();
+  const name = (item?.name || '').trim().toLowerCase();
+  return brand.includes('apple') || name.includes('iphone');
+}
+
 export function formatPriceINR(value) {
   const num = parsePrice(value);
   return `₹${num.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

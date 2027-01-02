@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { formatPriceINR, parsePrice, getProductPricing } from '../lib/catalog.js';
+import { formatPriceINR, parsePrice, getProductPricing, isAppleIphone } from '../lib/catalog.js';
 
 const ADMIN_BRAND_SUGGESTIONS = [
   'Apple',
@@ -75,6 +75,8 @@ const INITIAL_FORM = {
   extended_warranty: '',
   rating: '',
   review_count: '',
+  battery_health: '',
+  cycle_count: '',
   stock: '1',
 };
 
@@ -340,6 +342,8 @@ export default function AdminPage() {
       extended_warranty: product.extended_warranty || '',
       rating: product.rating != null ? String(product.rating) : '',
       review_count: product.review_count != null ? String(product.review_count) : '',
+      battery_health: product.battery_health || '',
+      cycle_count: product.cycle_count != null ? String(product.cycle_count) : '',
       stock: product.stock != null ? String(product.stock) : '1',
       ...(Object.prototype.hasOwnProperty.call(product, 'description')
         ? { description: product.description || '' }
@@ -455,6 +459,8 @@ export default function AdminPage() {
           ? form.custom_warranty.trim() || null
           : form.warranty.trim() || null;
 
+      const isAppleDevice = isAppleIphone(form);
+
       const payload = {
         name: trimmedName,
         brand: form.brand.trim(),
@@ -471,6 +477,8 @@ export default function AdminPage() {
         extended_warranty: form.extended_warranty.trim() || null,
         rating: parseOptionalNumber(form.rating),
         review_count: parseOptionalInt(form.review_count),
+        battery_health: isAppleDevice ? form.battery_health.trim() || null : null,
+        cycle_count: isAppleDevice ? parseOptionalInt(form.cycle_count) : null,
         stock: parsedStock,
         image_url: finalImageUrls[0] || null,
         image_urls: finalImageUrls,
@@ -1165,6 +1173,49 @@ export default function AdminPage() {
                 className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>
+
+            {/* Apple / iPhone-Only Battery Fields */}
+            {isAppleIphone(form) && (
+              <>
+                <div>
+                  <label
+                    htmlFor="prod-battery-health"
+                    className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+                  >
+                    Battery Health (Apple)
+                  </label>
+                  <input
+                    id="prod-battery-health"
+                    name="battery_health"
+                    type="text"
+                    value={form.battery_health}
+                    onChange={handleFieldChange}
+                    placeholder="e.g., 92% or 100%"
+                    className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="prod-cycle-count"
+                    className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+                  >
+                    Cycle Count (Apple)
+                  </label>
+                  <input
+                    id="prod-cycle-count"
+                    name="cycle_count"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.cycle_count}
+                    onChange={handleFieldChange}
+                    placeholder="e.g., 145"
+                    className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+                  />
+                </div>
+              </>
+            )}
 
             {/* Existing Photos (Edit Mode) */}
             {editingProduct && existingImageUrls.length > 0 && (

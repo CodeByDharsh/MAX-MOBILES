@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Image as ImageIcon, ShoppingBag, Check, Star, ShieldCheck } from 'lucide-react';
-import { formatPriceINR, getProductPricing } from '../lib/catalog.js';
+import { Heart, Image as ImageIcon, ShoppingBag, Check, Star, ShieldCheck, BatteryCharging } from 'lucide-react';
+import { formatPriceINR, getProductPricing, isAppleIphone } from '../lib/catalog.js';
 import { toggleFavorite } from '../hooks/useFavorites.js';
 import { addToCart } from '../hooks/useCart.js';
 
@@ -12,6 +12,7 @@ export default function ProductCard({ product, isSaved = false }) {
   const outOfStock = product.stock != null && Number(product.stock) <= 0;
   const { sellingPrice, originalPrice, discountPercent } = getProductPricing(product);
   const hasRating = product.rating != null && product.rating !== '' && Number(product.rating) > 0;
+  const showBatteryBadge = isAppleIphone(product) && Boolean(product.battery_health?.trim());
 
   const handleAddToCart = (e) => {
     e.preventDefault();
@@ -51,7 +52,7 @@ export default function ProductCard({ product, isSaved = false }) {
 
         {/* Minimal Editorial Info */}
         <div className="flex flex-1 flex-col items-center text-center">
-          {(product.stock_type || hasRating) && (
+          {(product.stock_type || hasRating || showBatteryBadge) && (
             <div className="mb-1 flex flex-wrap items-center justify-center gap-1">
               {product.stock_type && (
                 <span className="rounded-full bg-white border border-[#E5E5E5] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#555555]">
@@ -62,6 +63,12 @@ export default function ProductCard({ product, isSaved = false }) {
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
                   {Number(product.rating).toFixed(1)}
                   <Star className="h-2.5 w-2.5 fill-emerald-600 text-emerald-600" />
+                </span>
+              )}
+              {showBatteryBadge && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-1.5 py-0.5 text-[9px] font-semibold text-black">
+                  <BatteryCharging className="h-2.5 w-2.5 text-emerald-600" />
+                  <span>{product.battery_health}</span>
                 </span>
               )}
             </div>
