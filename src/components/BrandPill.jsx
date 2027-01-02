@@ -60,21 +60,23 @@ export default function BrandPill({
         flexDesktop ? 'lg:px-2' : ''
       } transition-all duration-300 ease-out active:scale-[0.96] border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] ${
         isSelected
-          ? 'bg-black/[0.04] border-black ring-1 ring-black shadow-[0_6px_18px_rgba(0,0,0,0.12)] -translate-y-0.5'
-          : 'bg-white border-[#E5E5E5] hover:bg-[#F7F7F7] hover:border-black/40 hover:-translate-y-0.5 hover:shadow-xs'
+          ? 'bg-black/[0.04] dark:bg-white/15 border-black dark:border-white ring-1 ring-black dark:ring-white shadow-[0_6px_18px_rgba(0,0,0,0.12)] -translate-y-0.5'
+          : 'bg-white dark:bg-[#161618] border-[#E5E5E5] dark:border-[#2A2A2D] hover:bg-[#F7F7F7] dark:hover:bg-[#1E1E22] hover:border-black/40 dark:hover:border-white/40 hover:-translate-y-0.5 hover:shadow-xs'
       }`}
     >
       {logoInfo && !imgFailed ? (
-        <img
-          src={logoInfo.src}
-          alt={name}
-          onError={() => setImgFailed(true)}
-          className={`${logoInfo.imgClass} max-w-[78px] w-auto object-contain mix-blend-multiply transition-all duration-300 ${
-            isSelected ? 'opacity-100 scale-105' : 'opacity-90 group-hover:opacity-100'
-          }`}
-        />
+        <span className="inline-flex items-center justify-center dark:bg-white/95 dark:rounded-lg dark:px-2 dark:py-0.5">
+          <img
+            src={logoInfo.src}
+            alt={name}
+            onError={() => setImgFailed(true)}
+            className={`${logoInfo.imgClass} max-w-[78px] w-auto object-contain mix-blend-multiply transition-all duration-300 ${
+              isSelected ? 'opacity-100 scale-105' : 'opacity-90 group-hover:opacity-100'
+            }`}
+          />
+        </span>
       ) : (
-        <span className="text-xs sm:text-sm font-semibold tracking-tight whitespace-nowrap text-black">
+        <span className="text-xs sm:text-sm font-semibold tracking-tight whitespace-nowrap text-black dark:text-[#F5F5F7]">
           {name}
         </span>
       )}
@@ -82,7 +84,7 @@ export default function BrandPill({
       {/* Animated active bottom indicator */}
       <span
         aria-hidden="true"
-        className={`absolute bottom-0 left-1/2 -translate-x-1/2 h-[2.5px] rounded-full bg-black transition-all duration-300 ease-out ${
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 h-[2.5px] rounded-full bg-black dark:bg-white transition-all duration-300 ease-out ${
           isSelected ? 'w-8 opacity-100' : 'w-0 opacity-0'
         }`}
       />

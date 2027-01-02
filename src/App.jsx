@@ -83,7 +83,7 @@ export default function App() {
   }, [location.pathname, fetchProducts]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-black">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-[#0A0A0A] text-[#1D1D1F] dark:text-[#F5F5F7] transition-colors duration-200">
       {/* Layer 1 – Sticky Minimal Top Header (no Admin link) */}
       <TopHeader
         searchQuery={searchQuery}

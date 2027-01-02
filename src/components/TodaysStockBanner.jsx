@@ -183,7 +183,7 @@ function isUpdatedToday(product) {
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-[#E5E5E5] bg-[#F5F5F7]">
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-[#E5E5E5] dark:border-[#2A2A2D] bg-[#F5F5F7] dark:bg-[#161618]">
           <div
             className="flex transition-transform duration-500 ease-out"
             style={{ transform: `translateX(-${activeSlide * 100}%)` }}
@@ -280,15 +280,15 @@ function isUpdatedToday(product) {
           stockReveal.visible ? 'reveal-visible' : ''
         }`}
       >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E5] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E5] dark:border-[#2A2A2D] pb-5">
           <div>
             <h2
               id="available-stock-heading"
-              className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black"
+              className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black dark:text-[#F5F5F7]"
             >
               TODAY&apos;S STOCK
             </h2>
-            <p className="mt-1 text-sm text-[#555555]">
+            <p className="mt-1 text-sm text-[#555555] dark:text-[#A1A1AA]">
               {loading
                 ? 'Loading latest arrivals...'
                 : hasActiveFilter

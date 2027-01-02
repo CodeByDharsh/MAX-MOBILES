@@ -30,7 +30,7 @@ export default function BrandsRow() {
   return (
     <section
       aria-label="Shop by brand"
-      className="w-full bg-white border-b border-[#E5E5E5]"
+      className="w-full bg-white dark:bg-[#0A0A0A] border-b border-[#E5E5E5] dark:border-[#2A2A2D] transition-colors duration-200"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
         <div
