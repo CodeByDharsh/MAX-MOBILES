@@ -12,6 +12,11 @@ import {
 import { toggleFavorite } from '../hooks/useFavorites.js';
 import { addToCart } from '../hooks/useCart.js';
 
+function formatCompactWarranty(text) {
+  if (!text) return '';
+  return text.replace(/1 Day Store Checking Warranty/gi, '1 Day Store Warranty');
+}
+
 export default function ProductCard({ product, isSaved = false }) {
   const [justAdded, setJustAdded] = useState(false);
 
@@ -32,11 +37,11 @@ export default function ProductCard({ product, isSaved = false }) {
   };
 
   return (
-    <article className="group relative flex flex-col rounded-2xl border border-[#E5E5E5] bg-[#F7F7F7] p-2.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-black/25 hover:bg-white hover:shadow-[0_18px_40px_rgba(0,0,0,0.08)] sm:p-3">
+    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E5E5E5] bg-[#F7F7F7] p-2.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-black/25 hover:bg-white hover:shadow-[0_18px_40px_rgba(0,0,0,0.08)] sm:p-3">
       <Link
         to={`/product/${product.id}`}
         state={{ product }}
-        className="flex flex-1 flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] rounded-xl"
+        className="flex flex-1 flex-col min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] rounded-xl"
       >
         {/* Studio Photo Frame */}
         <div className="relative mb-2 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#E5E5E5]/70 bg-white sm:mb-3">
@@ -67,7 +72,7 @@ export default function ProductCard({ product, isSaved = false }) {
         </div>
 
         {/* Minimal Editorial Info */}
-        <div className="flex flex-1 flex-col items-center text-center">
+        <div className="flex flex-1 flex-col items-center text-center w-full min-w-0">
           {(productCode || product.stock_type || showBatteryBadge) && (
             <div className="mb-1 flex flex-wrap items-center justify-center gap-1">
               {productCode && (
@@ -105,29 +110,36 @@ export default function ProductCard({ product, isSaved = false }) {
           </div>
 
           {warranties.length > 0 && (
-            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#1428A0] line-clamp-1">
-              <ShieldCheck className="h-3 w-3 shrink-0" />
-              <span className="truncate">{warranties.join(' · ')}</span>
-            </p>
+            <div className="mt-1.5 w-full max-w-full space-y-0.5 px-0.5">
+              {warranties.map((w, idx) => (
+                <p
+                  key={`w-${idx}`}
+                  className="flex items-center justify-center gap-1 max-w-full text-[11px] font-medium leading-snug text-center text-[#1428A0] break-words"
+                >
+                  {idx === 0 && <ShieldCheck className="h-3 w-3 shrink-0" />}
+                  <span className="break-words">{formatCompactWarranty(w)}</span>
+                </p>
+              ))}
+            </div>
           )}
         </div>
       </Link>
 
-      {/* Action Buttons: View details + subtle Add to Cart */}
-      <div className="mt-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-1.5 pt-2.5 sm:pt-3">
+      {/* Action Buttons: View Details + Add to Cart */}
+      <div className="mt-auto flex items-center gap-2 pt-2.5 sm:pt-3">
         <Link
           to={`/product/${product.id}`}
           state={{ product }}
-          className="inline-flex flex-1 items-center justify-center rounded-full bg-black px-3 py-1.5 text-[10px] font-semibold text-white transition-colors duration-200 hover:bg-[#1428A0] sm:py-2 sm:text-[11px]"
+          className="inline-flex flex-1 h-9 items-center justify-center rounded-full bg-[#1D1D1F] px-2.5 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold tracking-wide text-white whitespace-nowrap transition-colors duration-200 hover:bg-[#0071E3]"
         >
-          View details
+          View Details
         </Link>
         <button
           type="button"
           disabled={outOfStock}
           onClick={handleAddToCart}
           aria-label={`Add ${product.name} to cart`}
-          className={`inline-flex items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold transition-colors sm:py-2 sm:text-[11px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+          className={`inline-flex flex-1 h-9 items-center justify-center gap-1 rounded-full border px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
             justAdded
               ? 'border-[#1428A0] bg-[#EEF2FF] text-[#1428A0]'
               : 'border-[#E5E5E5] bg-white text-black hover:border-black'
