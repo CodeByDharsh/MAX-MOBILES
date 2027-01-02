@@ -465,15 +465,16 @@ export default function ProductDetailPage() {
             </ul>
           </div>
 
-          {/* Warranty Box */}
-          {(product.warranty || product.extended_warranty) && (
+          {/* Warranty Box (hidden or minimal when No Warranty / empty) */}
+          {((product.warranty && product.warranty.trim().toLowerCase() !== 'no warranty') ||
+            product.extended_warranty) && (
             <div className="rounded-3xl bg-white border border-[#E5E5E5] p-5 flex items-start gap-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-[#1428A0]">
-                <Award className="h-5 w-5" />
+                <ShieldCheck className="h-5 w-5" />
               </div>
               <div className="space-y-1">
                 <p className="font-display text-sm font-bold text-black">
-                  {product.warranty || 'Store Warranty Included'}
+                  {product.warranty}
                 </p>
                 {product.extended_warranty && (
                   <p className="text-xs text-[#555555]">{product.extended_warranty}</p>

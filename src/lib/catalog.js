@@ -1,26 +1,33 @@
+export function parsePrice(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const cleaned = String(val ?? '').replace(/[^\d.]/g, '');
+  if (!cleaned) return 0;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
 export function formatPriceINR(value) {
-  const num = Number(value);
-  if (Number.isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(num);
+  const num = parsePrice(value);
+  return `₹${num.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 export function getProductPricing(product) {
-  const basePrice = Number(product?.price ?? 0);
-  const offerPrice =
-    product?.offer_price != null && product.offer_price !== '' && Number(product.offer_price) > 0
-      ? Number(product.offer_price)
-      : null;
+  const basePrice = parsePrice(product?.price);
+  const hasOffer =
+    product?.offer_price != null &&
+    String(product.offer_price).trim() !== '' &&
+    parsePrice(product.offer_price) > 0;
+  const offerPrice = hasOffer ? parsePrice(product.offer_price) : null;
   const sellingPrice = offerPrice ?? basePrice;
 
+  const parsedMrp =
+    product?.original_price != null && String(product.original_price).trim() !== ''
+      ? parsePrice(product.original_price)
+      : 0;
+
   const mrpCandidate =
-    product?.original_price != null &&
-    product.original_price !== '' &&
-    Number(product.original_price) > sellingPrice
-      ? Number(product.original_price)
+    parsedMrp > sellingPrice
+      ? parsedMrp
       : offerPrice != null && basePrice > offerPrice
         ? basePrice
         : null;

@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Loader2,
 } from 'lucide-react';
+import { formatPriceINR, getProductPricing, parsePrice } from '../lib/catalog.js';
 
 const QUICK_PROMPTS = [
   'iPhone stock',
@@ -76,16 +77,6 @@ const STOP_WORDS = new Set([
   'what',
 ]);
 
-function formatPriceINR(value) {
-  const num = Number(value);
-  if (Number.isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(num);
-}
-
 function parsePriceToken(raw) {
   if (!raw) return null;
   const cleaned = raw.replace(/[₹,\s]/g, '').toLowerCase();
@@ -93,8 +84,8 @@ function parsePriceToken(raw) {
     const val = parseFloat(cleaned.slice(0, -1));
     return Number.isNaN(val) ? null : val * 1000;
   }
-  const val = parseFloat(cleaned);
-  return Number.isNaN(val) ? null : val;
+  const val = parsePrice(cleaned);
+  return val > 0 ? val : null;
 }
 
 function searchCatalog(query, products) {
@@ -131,7 +122,7 @@ function searchCatalog(query, products) {
   if (!hasCriteria) return { matched: [], hasCriteria: false, minPrice, maxPrice };
 
   const matched = products.filter((product) => {
-    const price = Number(product.price ?? 0);
+    const { sellingPrice: price } = getProductPricing(product);
     if (maxPrice !== null && price > maxPrice) return false;
     if (minPrice !== null && price < minPrice) return false;
 
@@ -416,7 +407,7 @@ export default function ChatWidget({ products = [] }) {
                             {product.name}
                           </p>
                           <p className="text-xs font-semibold text-[#555555]">
-                            {formatPriceINR(product.price)}
+                            {formatPriceINR(getProductPricing(product).sellingPrice)}
                           </p>
                         </div>
                         <ArrowRight className="h-3.5 w-3.5 text-[#555555] group-hover:text-[#1428A0] shrink-0 mr-1 transition-transform group-hover:translate-x-0.5" />

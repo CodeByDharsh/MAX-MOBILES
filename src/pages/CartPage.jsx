@@ -19,7 +19,7 @@ import useCart, {
   updateCartQuantity,
   removeFromCart,
 } from '../hooks/useCart.js';
-import { formatPriceINR } from '../lib/catalog.js';
+import { formatPriceINR, parsePrice } from '../lib/catalog.js';
 import {
   ADMIN_WHATSAPP_NUMBER,
   ADMIN_PHONE_DISPLAY,
@@ -86,7 +86,7 @@ export default function CartPage() {
           `${idx + 1}. ${item.name} × ${item.quantity} (${formatPriceINR(
             item.price,
           )} each) — ${formatPriceINR(
-            Number(item.price || 0) * Number(item.quantity || 1),
+            Number(parsePrice(item.price)) * Number(item.quantity || 1),
           )}`,
       ),
       '',
@@ -177,7 +177,7 @@ export default function CartPage() {
           {/* Cart Items List */}
           <div className="lg:col-span-7 space-y-3 sm:space-y-4">
             {items.map((item) => {
-              const lineTotal = Number(item.price || 0) * Number(item.quantity || 1);
+              const lineTotal = parsePrice(item.price) * Number(item.quantity || 1);
               return (
                 <article
                   key={item.id}
@@ -586,7 +586,7 @@ export default function CartPage() {
                 <tbody className="divide-y divide-[#F0F0F0]">
                   {reservationSlip.items.map((item) => {
                     const lineTotal =
-                      Number(item.price || 0) * Number(item.quantity || 1);
+                      parsePrice(item.price) * Number(item.quantity || 1);
                     return (
                       <tr key={item.id}>
                         <td className="py-3 pr-2 font-medium text-black">

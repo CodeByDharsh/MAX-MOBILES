@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getProductPricing } from '../lib/catalog.js';
+import { getProductPricing, parsePrice } from '../lib/catalog.js';
 
 const STORAGE_KEY = 'max-mobiles-cart';
 const CART_EVENT = 'max-mobiles-cart-changed';
@@ -102,7 +102,7 @@ export default function useCart() {
     0,
   );
   const subtotal = items.reduce(
-    (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1),
+    (sum, item) => sum + parsePrice(item.price) * Number(item.quantity || 1),
     0,
   );
 

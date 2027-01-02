@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Image as ImageIcon, ShoppingBag, Check, Star } from 'lucide-react';
+import { Heart, Image as ImageIcon, ShoppingBag, Check, Star, ShieldCheck } from 'lucide-react';
 import { formatPriceINR, getProductPricing } from '../lib/catalog.js';
 import { toggleFavorite } from '../hooks/useFavorites.js';
 import { addToCart } from '../hooks/useCart.js';
@@ -81,6 +81,13 @@ export default function ProductCard({ product, isSaved = false }) {
               </span>
             )}
           </div>
+
+          {product.warranty && product.warranty.trim().toLowerCase() !== 'no warranty' && (
+            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#1428A0] line-clamp-1">
+              <ShieldCheck className="h-3 w-3 shrink-0" />
+              <span className="truncate">{product.warranty}</span>
+            </p>
+          )}
         </div>
       </Link>
 

@@ -1,16 +1,7 @@
 import { Heart, Image as ImageIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useFavorites, { toggleFavorite } from '../hooks/useFavorites.js';
-
-function formatPriceINR(value) {
-  const num = Number(value);
-  if (Number.isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(num);
-}
+import { formatPriceINR, getProductPricing } from '../lib/catalog.js';
 
 export default function SavedPage() {
   const favorites = useFavorites();
@@ -72,8 +63,8 @@ export default function SavedPage() {
                 <h2 className="line-clamp-2 font-display text-sm font-bold leading-snug text-black group-hover:text-[#1428A0] sm:text-lg">
                   {product.name}
                 </h2>
-                <p className="mt-2 font-display text-base font-semibold text-black sm:text-lg">
-                  {formatPriceINR(product.price)}
+                <p className="mt-2 font-display text-base font-semibold text-black sm:text-lg tabular-nums">
+                  {formatPriceINR(getProductPricing(product).sellingPrice)}
                 </p>
                 <span className="mt-auto pt-4 text-xs font-semibold text-[#555555]">
                   View details

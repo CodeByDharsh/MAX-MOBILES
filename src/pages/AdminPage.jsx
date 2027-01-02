@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { formatPriceINR, parsePrice, getProductPricing } from '../lib/catalog.js';
 
 const ADMIN_BRAND_SUGGESTIONS = [
   'Apple',
@@ -46,10 +47,15 @@ const CONDITIONS = [
 ];
 const STOCK_TYPES = ['Used', 'Sealed', 'Sealed Cut', 'Demo'];
 const WARRANTY_OPTIONS = [
-  '6 Months Store Warranty',
-  '12 Months Brand Warranty',
-  '3 Months Store Warranty',
   'No Warranty',
+  'Less than 1 Month',
+  '1 Month Warranty',
+  '2 Months Warranty',
+  '3 Months Warranty',
+  '6 Months Warranty',
+  'Above 6 Months Warranty',
+  '1 Year Brand Warranty',
+  'Custom',
 ];
 
 const INITIAL_FORM = {
@@ -64,21 +70,60 @@ const INITIAL_FORM = {
   original_price: '',
   offer_price: '',
   emi_monthly: '',
-  warranty: '6 Months Store Warranty',
+  warranty: '6 Months Warranty',
+  custom_warranty: '',
   extended_warranty: '',
   rating: '',
   review_count: '',
   stock: '1',
 };
 
-function formatPriceINR(value) {
-  const num = Number(value);
-  if (Number.isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(num);
+async function compressImageForUpload(file, maxWidth = 1400, quality = 0.82) {
+  if (!file || !file.type.startsWith('image/') || file.type === 'image/gif') {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+      const targetWidth = Math.round(img.width * scale);
+      const targetHeight = Math.round(img.height * scale);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file);
+            return;
+          }
+          const baseName = file.name.replace(/\.[^.]+$/, '');
+          resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }));
+        },
+        'image/webp',
+        quality,
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
 }
 
 function getStoragePathFromUrl(url) {
@@ -267,6 +312,10 @@ export default function AdminPage() {
       product.image_urls.forEach(pushUrl);
     }
 
+    const rawWarranty = (product.warranty || '').trim();
+    const presetWarranties = WARRANTY_OPTIONS.filter((opt) => opt !== 'Custom');
+    const isPresetWarranty = presetWarranties.includes(rawWarranty);
+
     setEditingProduct(product);
     setForm({
       name: product.name || '',
@@ -282,7 +331,12 @@ export default function AdminPage() {
       original_price: product.original_price != null ? String(product.original_price) : '',
       offer_price: product.offer_price != null ? String(product.offer_price) : '',
       emi_monthly: product.emi_monthly != null ? String(product.emi_monthly) : '',
-      warranty: product.warranty || '6 Months Store Warranty',
+      warranty: rawWarranty
+        ? isPresetWarranty
+          ? rawWarranty
+          : 'Custom'
+        : 'No Warranty',
+      custom_warranty: rawWarranty && !isPresetWarranty ? rawWarranty : '',
       extended_warranty: product.extended_warranty || '',
       rating: product.rating != null ? String(product.rating) : '',
       review_count: product.review_count != null ? String(product.review_count) : '',
@@ -320,14 +374,15 @@ export default function AdminPage() {
     setStatusMessage({ type: '', text: '' });
 
     const trimmedName = form.name.trim();
-    const parsedPrice = Number(form.price);
-    const parsedStock = parseInt(form.stock, 10);
+    const hasPriceDigits = String(form.price ?? '').replace(/[^\d]/g, '').length > 0;
+    const parsedPrice = parsePrice(form.price);
+    const parsedStock = parseInt(String(form.stock ?? '').replace(/[^\d]/g, ''), 10);
 
     if (!trimmedName) {
       setStatusMessage({ type: 'error', text: 'Product name is required.' });
       return;
     }
-    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+    if (!hasPriceDigits || parsedPrice < 0) {
       setStatusMessage({ type: 'error', text: 'Please enter a valid price.' });
       return;
     }
@@ -350,7 +405,8 @@ export default function AdminPage() {
     try {
       const newlyUploadedUrls = [];
 
-      for (const [index, imageFile] of imageFiles.entries()) {
+      for (const [index, rawImageFile] of imageFiles.entries()) {
+        const imageFile = await compressImageForUpload(rawImageFile);
         const sanitizedName = imageFile.name
           .toLowerCase()
           .replace(/[^a-z0-9.\-_]/g, '-');
@@ -382,8 +438,10 @@ export default function AdminPage() {
 
       const parseOptionalNumber = (val) => {
         if (val === '' || val == null) return null;
-        const num = Number(val);
-        return Number.isNaN(num) || num < 0 ? null : num;
+        const cleaned = String(val).replace(/[^\d.]/g, '');
+        if (!cleaned) return null;
+        const num = parsePrice(cleaned);
+        return num < 0 ? null : num;
       };
 
       const parseOptionalInt = (val) => {
@@ -391,6 +449,11 @@ export default function AdminPage() {
         const num = parseInt(val, 10);
         return Number.isNaN(num) || num < 0 ? null : num;
       };
+
+      const resolvedWarranty =
+        form.warranty === 'Custom'
+          ? form.custom_warranty.trim() || null
+          : form.warranty.trim() || null;
 
       const payload = {
         name: trimmedName,
@@ -404,7 +467,7 @@ export default function AdminPage() {
         original_price: parseOptionalNumber(form.original_price),
         offer_price: parseOptionalNumber(form.offer_price),
         emi_monthly: parseOptionalNumber(form.emi_monthly),
-        warranty: form.warranty.trim() || null,
+        warranty: resolvedWarranty,
         extended_warranty: form.extended_warranty.trim() || null,
         rating: parseOptionalNumber(form.rating),
         review_count: parseOptionalInt(form.review_count),
@@ -914,10 +977,9 @@ export default function AdminPage() {
               <input
                 id="prod-price"
                 name="price"
-                type="number"
+                type="text"
+                inputMode="numeric"
                 required
-                min="0"
-                step="1"
                 value={form.price}
                 onChange={handleFieldChange}
                 placeholder="e.g. 58000"
@@ -936,9 +998,8 @@ export default function AdminPage() {
               <input
                 id="prod-original-price"
                 name="original_price"
-                type="number"
-                min="0"
-                step="1"
+                type="text"
+                inputMode="numeric"
                 value={form.original_price}
                 onChange={handleFieldChange}
                 placeholder="e.g. 98900 (optional)"
@@ -957,9 +1018,8 @@ export default function AdminPage() {
               <input
                 id="prod-offer-price"
                 name="offer_price"
-                type="number"
-                min="0"
-                step="1"
+                type="text"
+                inputMode="numeric"
                 value={form.offer_price}
                 onChange={handleFieldChange}
                 placeholder="Optional deal price"
@@ -978,9 +1038,8 @@ export default function AdminPage() {
               <input
                 id="prod-emi"
                 name="emi_monthly"
-                type="number"
-                min="0"
-                step="1"
+                type="text"
+                inputMode="numeric"
                 value={form.emi_monthly}
                 onChange={handleFieldChange}
                 placeholder="e.g. 3433 (optional)"
@@ -996,21 +1055,31 @@ export default function AdminPage() {
               >
                 Warranty
               </label>
-              <input
+              <select
                 id="prod-warranty"
                 name="warranty"
-                type="text"
-                list="warranty-options"
                 value={form.warranty}
                 onChange={handleFieldChange}
-                placeholder="e.g. 6 Months Store Warranty"
-                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
-              />
-              <datalist id="warranty-options">
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              >
                 {WARRANTY_OPTIONS.map((w) => (
-                  <option key={w} value={w} />
+                  <option key={w} value={w}>
+                    {w}
+                  </option>
                 ))}
-              </datalist>
+              </select>
+              {form.warranty === 'Custom' && (
+                <input
+                  id="prod-custom-warranty"
+                  name="custom_warranty"
+                  type="text"
+                  value={form.custom_warranty}
+                  onChange={handleFieldChange}
+                  placeholder="e.g. 4 Months Remaining Brand Warranty"
+                  aria-label="Custom warranty details"
+                  className="mt-2 w-full rounded-xl bg-white border border-[#1428A0]/40 px-3.5 py-2 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+                />
+              )}
             </div>
 
             {/* Extended Warranty Note */}
@@ -1302,8 +1371,8 @@ export default function AdminPage() {
                             {product.name}
                           </h3>
                         </div>
-                        <span className="font-display text-sm sm:text-base font-bold text-black shrink-0">
-                          {formatPriceINR(product.price)}
+                        <span className="font-display text-sm sm:text-base font-bold text-black shrink-0 tabular-nums">
+                          {formatPriceINR(getProductPricing(product).sellingPrice)}
                         </span>
                       </div>
 
