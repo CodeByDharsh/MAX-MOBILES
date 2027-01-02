@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getProductPricing, parsePrice } from '../lib/catalog.js';
+import { getProductPricing, parsePrice, getDisplayProductCode } from '../lib/catalog.js';
 
 const STORAGE_KEY = 'max-mobiles-cart';
 const CART_EVENT = 'max-mobiles-cart-changed';
@@ -49,6 +49,8 @@ export function addToCart(product, quantityToAdd = 1) {
     const { sellingPrice } = getProductPricing(product);
     const nextItem = {
       id: product.id,
+      product_code: getDisplayProductCode(product),
+      imei_number: product.imei_number || null,
       name: product.name,
       brand: product.brand || null,
       price: sellingPrice,

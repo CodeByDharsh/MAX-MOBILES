@@ -139,11 +139,20 @@
   }
 
   #ebill-receipt,
-  #ebill-receipt * {
+  #ebill-receipt *,
+  #public-ebill-receipt,
+  #public-ebill-receipt *,
+  #admin-stock-report,
+  #admin-stock-report *,
+  #admin-ebill-print,
+  #admin-ebill-print * {
     visibility: visible !important;
   }
 
-  #ebill-receipt {
+  #ebill-receipt,
+  #public-ebill-receipt,
+  #admin-stock-report,
+  #admin-ebill-print {
     position: absolute !important;
     inset: 0 auto auto 0 !important;
     width: 100% !important;

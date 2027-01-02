@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronLeft,
@@ -96,14 +97,34 @@ export default function TodaysStockBanner({
     setIsPaused(false);
   };
 
+function isUpdatedToday(product) {
+  const now = new Date();
+  const isToday = (val) => {
+    if (!val) return false;
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return false;
+    return (
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    );
+  };
+  return isToday(product?.updated_at) || isToday(product?.created_at);
+}
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const todayProducts = useMemo(
+    () => products.filter(isUpdatedToday),
+    [products],
+  );
 
   const filteredProducts = useMemo(() => {
     const tokens = normalizedQuery
       .split(/\s+/)
       .filter(Boolean);
 
-    return products.filter((product) => {
+    return todayProducts.filter((product) => {
       if (!matchesBrandFilter(product, selectedBrand)) {
         return false;
       }
@@ -132,7 +153,7 @@ export default function TodaysStockBanner({
 
       return true;
     });
-  }, [products, selectedBrand, selectedCategory, normalizedQuery]);
+  }, [todayProducts, selectedBrand, selectedCategory, normalizedQuery]);
 
   const hasActiveFilter = Boolean(selectedBrand || selectedCategory || normalizedQuery);
 
@@ -263,16 +284,16 @@ export default function TodaysStockBanner({
           <div>
             <h2
               id="available-stock-heading"
-              className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-black"
+              className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black"
             >
-              Available Mobiles &amp; Gadgets
+              TODAY&apos;S STOCK
             </h2>
             <p className="mt-1 text-sm text-[#555555]">
               {loading
                 ? 'Loading latest arrivals...'
                 : hasActiveFilter
-                  ? `Showing ${filteredProducts.length} of ${products.length} item${products.length === 1 ? '' : 's'}`
-                  : `${products.length} verified device${products.length === 1 ? '' : 's'} ready in store`}
+                  ? `Showing ${filteredProducts.length} of ${todayProducts.length} freshly updated device${todayProducts.length === 1 ? '' : 's'} today`
+                  : `Freshly updated devices today (${todayProducts.length})`}
             </p>
           </div>
 
@@ -352,20 +373,20 @@ export default function TodaysStockBanner({
 
             <h3 className="font-display text-xl font-bold text-black max-w-lg mx-auto">
               {selectedBrand
-                ? `No ${selectedBrand} stock added yet — check back soon or WhatsApp us to request!`
+                ? `No ${selectedBrand} stock updated today`
                 : hasActiveFilter
-                  ? 'No matching devices found'
-                  : 'No stock listed yet'}
+                  ? 'No matching devices updated today'
+                  : 'No new stock updated today yet'}
             </h3>
 
             <p className="mt-2 text-sm text-[#555555] max-w-md mx-auto">
               {hasActiveFilter
-                ? 'Tap "View all stock" to browse all available arrivals in our Thoraipakkam store.'
-                : 'New devices added by the store will appear here automatically.'}
+                ? 'Clear your active filter or browse all available devices by category.'
+                : 'Browse our full catalog across Mobiles, Laptops, AirPods, and Accessories:'}
             </p>
 
-            {hasActiveFilter && (
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              {hasActiveFilter && (
                 <button
                   type="button"
                   onClick={() => {
@@ -373,22 +394,36 @@ export default function TodaysStockBanner({
                     onClearCategory?.();
                     onClearSearch?.();
                   }}
-                  className="inline-flex items-center rounded-full bg-black px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1428A0] transition-colors cursor-pointer"
+                  className="inline-flex items-center rounded-full bg-black px-5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#1428A0] transition-colors cursor-pointer"
                 >
-                  View all stock
+                  Clear filters
                 </button>
-                <a
-                  href={`https://wa.me/917305685950?text=${encodeURIComponent(
-                    `Hi MAX MOBILES, I'm looking for ${selectedBrand || selectedCategory || searchQuery || 'pre-owned stock'}.`,
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-6 py-2.5 text-sm font-semibold text-black transition-colors"
-                >
-                  WhatsApp us
-                </a>
-              </div>
-            )}
+              )}
+              <Link
+                to="/category/mobiles"
+                className="inline-flex items-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-4 py-2 text-xs sm:text-sm font-semibold text-black transition-colors"
+              >
+                Mobiles
+              </Link>
+              <Link
+                to="/category/laptops"
+                className="inline-flex items-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-4 py-2 text-xs sm:text-sm font-semibold text-black transition-colors"
+              >
+                Laptops
+              </Link>
+              <Link
+                to="/category/airpods"
+                className="inline-flex items-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-4 py-2 text-xs sm:text-sm font-semibold text-black transition-colors"
+              >
+                AirPods
+              </Link>
+              <Link
+                to="/category/accessories"
+                className="inline-flex items-center rounded-full bg-white border border-[#E5E5E5] hover:border-black px-4 py-2 text-xs sm:text-sm font-semibold text-black transition-colors"
+              >
+                Accessories
+              </Link>
+            </div>
           </div>
         )}
 

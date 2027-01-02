@@ -12,9 +12,6 @@ import {
   CheckCircle2,
   ShoppingBag,
   Check,
-  Star,
-  CreditCard,
-  Award,
   BatteryCharging,
   RefreshCw,
 } from 'lucide-react';
@@ -25,6 +22,9 @@ import {
   CONDITION_GRADES,
   resolveConditionGrade,
   isAppleIphone,
+  isProductInStock,
+  getDisplayProductCode,
+  getProductWarranties,
 } from '../lib/catalog.js';
 import { addToCart } from '../hooks/useCart.js';
 
@@ -151,22 +151,20 @@ export default function ProductDetailPage() {
   }
 
   const stockCount = Number(product.stock ?? 0);
-  const inStock = stockCount > 0;
+  const inStock = isProductInStock(product);
   const { sellingPrice, originalPrice, discountPercent } = getProductPricing(product);
   const activeCondition = resolveConditionGrade(product.condition);
-  const hasRating =
-    product.rating != null && product.rating !== '' && Number(product.rating) > 0;
-  const hasEmi =
-    product.emi_monthly != null &&
-    product.emi_monthly !== '' &&
-    Number(product.emi_monthly) > 0;
   const hasBatteryHealth = Boolean(product.battery_health?.trim());
   const hasCycleCount =
     product.cycle_count != null && product.cycle_count !== '' && Number(product.cycle_count) >= 0;
   const showAppleBatteryStats =
     isAppleIphone(product) && (hasBatteryHealth || hasCycleCount);
 
+  const productCode = getDisplayProductCode(product);
+  const warranties = getProductWarranties(product);
+
   const specs = [
+    { label: 'Product ID', value: productCode },
     { label: 'Brand', value: product.brand },
     { label: 'Category', value: product.category },
     { label: 'Device Type', value: product.stock_type || 'Used' },
@@ -301,6 +299,11 @@ export default function ProductDetailPage() {
                   {product.brand}
                 </span>
               )}
+              {productCode && (
+                <span className="rounded-full bg-[#EEF2FF] border border-[#1428A0]/20 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#1428A0]">
+                  ID: {productCode}
+                </span>
+              )}
               {product.stock_type && (
                 <span className="rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-2.5 py-0.5 text-[11px] font-semibold text-black">
                   {product.stock_type}
@@ -309,17 +312,6 @@ export default function ProductDetailPage() {
               {product.storage && (
                 <span className="rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-2.5 py-0.5 text-[11px] font-semibold text-black">
                   {product.storage}
-                </span>
-              )}
-              {hasRating && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                  <span>{Number(product.rating).toFixed(1)}</span>
-                  <Star className="h-3 w-3 fill-white text-white" />
-                  {product.review_count ? (
-                    <span className="font-medium text-white/90">
-                      | {product.review_count} reviews
-                    </span>
-                  ) : null}
                 </span>
               )}
             </div>
@@ -354,15 +346,6 @@ export default function ProductDetailPage() {
                   {inStock ? 'In stock' : 'Sold out'}
                 </span>
               </div>
-
-              {hasEmi && (
-                <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#1428A0]">
-                  <CreditCard className="h-4 w-4 shrink-0" />
-                  <span>
-                    {formatPriceINR(product.emi_monthly)}/month EMI available
-                  </span>
-                </p>
-              )}
             </div>
 
             {product.description && (
@@ -496,20 +479,24 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {/* Warranty Box (hidden or minimal when No Warranty / empty) */}
-          {((product.warranty && product.warranty.trim().toLowerCase() !== 'no warranty') ||
-            product.extended_warranty) && (
+          {/* Warranty Box (displays all active warranties) */}
+          {warranties.length > 0 && (
             <div className="rounded-3xl bg-white border border-[#E5E5E5] p-5 flex items-start gap-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-[#1428A0]">
                 <ShieldCheck className="h-5 w-5" />
               </div>
-              <div className="space-y-1">
-                <p className="font-display text-sm font-bold text-black">
-                  {product.warranty}
+              <div className="space-y-1.5">
+                <p className="font-display text-xs font-bold uppercase tracking-[0.12em] text-[#555555]">
+                  Warranty Coverage
                 </p>
-                {product.extended_warranty && (
-                  <p className="text-xs text-[#555555]">{product.extended_warranty}</p>
-                )}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-black">
+                  {warranties.map((w, idx) => (
+                    <span key={w} className="inline-flex items-center gap-2">
+                      {idx > 0 && <span className="text-[#A1A1AA]">·</span>}
+                      <span>{w}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
           )}

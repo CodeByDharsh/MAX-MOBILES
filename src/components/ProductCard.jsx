@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Image as ImageIcon, ShoppingBag, Check, Star, ShieldCheck, BatteryCharging } from 'lucide-react';
-import { formatPriceINR, getProductPricing, isAppleIphone } from '../lib/catalog.js';
+import { Heart, Image as ImageIcon, ShoppingBag, Check, ShieldCheck, BatteryCharging } from 'lucide-react';
+import {
+  formatPriceINR,
+  getProductPricing,
+  isAppleIphone,
+  isProductInStock,
+  getDisplayProductCode,
+  getProductWarranties,
+} from '../lib/catalog.js';
 import { toggleFavorite } from '../hooks/useFavorites.js';
 import { addToCart } from '../hooks/useCart.js';
 
@@ -9,10 +16,11 @@ export default function ProductCard({ product, isSaved = false }) {
   const [justAdded, setJustAdded] = useState(false);
 
   const imageSrc = product.image_url || product.image_urls?.[0] || null;
-  const outOfStock = product.stock != null && Number(product.stock) <= 0;
+  const outOfStock = !isProductInStock(product);
   const { sellingPrice, originalPrice, discountPercent } = getProductPricing(product);
-  const hasRating = product.rating != null && product.rating !== '' && Number(product.rating) > 0;
   const showBatteryBadge = isAppleIphone(product) && Boolean(product.battery_health?.trim());
+  const productCode = getDisplayProductCode(product);
+  const warranties = getProductWarranties(product);
 
   const handleAddToCart = (e) => {
     e.preventDefault();
@@ -37,32 +45,39 @@ export default function ProductCard({ product, isSaved = false }) {
               src={imageSrc}
               alt={product.name}
               loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+              className={`h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06] ${
+                outOfStock ? 'opacity-60 grayscale-[30%]' : ''
+              }`}
             />
           ) : (
-            <ImageIcon className="h-10 w-10 text-[#A1A1AA]" />
+            <ImageIcon className={`h-10 w-10 text-[#A1A1AA] ${outOfStock ? 'opacity-60' : ''}`} />
           )}
 
-          {discountPercent > 0 && (
-            <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
-              -{discountPercent}%
+          {outOfStock ? (
+            <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
+              OUT OF STOCK
             </span>
+          ) : (
+            discountPercent > 0 && (
+              <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                -{discountPercent}%
+              </span>
+            )
           )}
         </div>
 
         {/* Minimal Editorial Info */}
         <div className="flex flex-1 flex-col items-center text-center">
-          {(product.stock_type || hasRating || showBatteryBadge) && (
+          {(productCode || product.stock_type || showBatteryBadge) && (
             <div className="mb-1 flex flex-wrap items-center justify-center gap-1">
+              {productCode && (
+                <span className="rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#1428A0]">
+                  {productCode}
+                </span>
+              )}
               {product.stock_type && (
                 <span className="rounded-full bg-white border border-[#E5E5E5] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#555555]">
                   {product.stock_type}
-                </span>
-              )}
-              {hasRating && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
-                  {Number(product.rating).toFixed(1)}
-                  <Star className="h-2.5 w-2.5 fill-emerald-600 text-emerald-600" />
                 </span>
               )}
               {showBatteryBadge && (
@@ -89,10 +104,10 @@ export default function ProductCard({ product, isSaved = false }) {
             )}
           </div>
 
-          {product.warranty && product.warranty.trim().toLowerCase() !== 'no warranty' && (
+          {warranties.length > 0 && (
             <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#1428A0] line-clamp-1">
               <ShieldCheck className="h-3 w-3 shrink-0" />
-              <span className="truncate">{product.warranty}</span>
+              <span className="truncate">{warranties.join(' · ')}</span>
             </p>
           )}
         </div>
@@ -118,7 +133,9 @@ export default function ProductCard({ product, isSaved = false }) {
               : 'border-[#E5E5E5] bg-white text-black hover:border-black'
           }`}
         >
-          {justAdded ? (
+          {outOfStock ? (
+            <span>Out of Stock</span>
+          ) : justAdded ? (
             <>
               <Check className="h-3 w-3 shrink-0" />
               <span>Added</span>

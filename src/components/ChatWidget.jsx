@@ -8,8 +8,10 @@ import {
   Image as ImageIcon,
   ArrowRight,
   Loader2,
+  Phone,
 } from 'lucide-react';
 import { formatPriceINR, getProductPricing, parsePrice } from '../lib/catalog.js';
+import { ADMIN_WHATSAPP_NUMBER, ADMIN_PHONE_TEL } from '../config/store.js';
 
 const QUICK_PROMPTS = [
   'iPhone stock',
@@ -151,23 +153,62 @@ function searchCatalog(query, products) {
 }
 
 function getLocalFaqReply(lower) {
-  if (/location|address|map|where|hour|timing|open|close|visit|contact|omr|chennai|thoraipakkam/.test(lower)) {
-    return 'Max Mobiles, 4, 21, NJK Avenue, Raju Nagar, 1st Main Road, Thoraipakkam, Chennai – 600097, Tamil Nadu. Open Daily (Mon–Sun): 9:00 AM – 9:00 PM.';
+  if (/bajaj|emi|installment|monthly|aadhaar|pan|gas bill/.test(lower)) {
+    return {
+      text: 'Bajaj EMI & partner EMI options are available for eligible customers with valid Chennai address proof. Required documents: Aadhaar Card (Chennai address), PAN Card, and a valid Gas Bill as address proof. Approval depends on Bajaj Finance eligibility.',
+      policiesLink: '/policies?tab=terms',
+    };
   }
-  if (/emi|payment|pay|upi|card|cash|finance|monthly/.test(lower)) {
-    return 'Yes, easy EMI options are available on eligible smartphones and gadgets. Ask our team in-store or on WhatsApp for monthly plan details.';
+  if (/payment|pay|upi|card|cash|bank|qr|fraud|scam|website payment/.test(lower)) {
+    return {
+      text: 'We accept Cash, UPI, Debit/Credit Cards, and Bank Transfer. For your security against payment fraud, we do NOT accept payments directly on the website—reserve your order on /cart and our team will confirm stock and share our official verified QR code on WhatsApp.',
+      policiesLink: '/policies',
+    };
   }
-  if (/warranty|guarantee/.test(lower)) {
-    return 'Store warranty coverage is available on eligible devices. Terms vary by model and condition—our OMR Chennai team can confirm the exact coverage for any phone you choose.';
+  if (/return|refund|replace|window|icloud|google lock/.test(lower)) {
+    return {
+      text: 'We offer a 1-day return window from purchase. The device must be in the same physical condition with all original accessories, packaging (if provided), original invoice, and all iCloud/Google locks removed (subject to inspection).',
+      policiesLink: '/policies',
+    };
   }
-  if (/exchange|trade[\s-]?in|sell my|old phone/.test(lower)) {
-    return 'Yes! Bring your current phone to MAX MOBILES (Thoraipakkam, OMR Chennai) for a quick condition check and trade-in valuation toward your upgrade from Today’s Stock.';
+  if (/warranty|guarantee|checking/.test(lower)) {
+    return {
+      text: 'All eligible devices come with a 1-day checking warranty covering existing functional issues (physical, water, or accidental damage is excluded; original invoice & IMEI required). Individual devices may also include extra store or brand warranty shown on their product page.',
+      policiesLink: '/policies',
+    };
   }
-  if (/genuine|original|quality|fake|check|condition/.test(lower)) {
-    return 'Every device is quality-checked before listing—covering display, cameras, battery health, speakers, charging port, and network connectivity.';
+  if (/exchange|buyback|trade[\s-]?in|sell my|old phone/.test(lower)) {
+    return {
+      text: 'Yes! Exchange & buyback value is based on physical inspection (display, body, battery health, Face ID/fingerprint, network/IMEI). Please bring a valid government ID, back up your data, and factory-reset the device before handover.',
+      policiesLink: '/policies',
+    };
+  }
+  if (/battery|cycle count|health/.test(lower)) {
+    return {
+      text: 'For Apple / iPhone devices, Battery Health and Cycle Count are shown directly on the product detail page whenever available.',
+    };
+  }
+  if (/condition|grade|super|good|fair/.test(lower)) {
+    return {
+      text: 'We grade pre-owned devices into three clear tiers: Super (90%–100%), Good (50%–89%), and Fair (<45%). Each product page highlights its exact grade and what it covers.',
+    };
+  }
+  if (/polic|terms|guideline|privacy/.test(lower)) {
+    return {
+      text: 'You can read our complete Store Policies & Warranty as well as Terms & Conditions anytime on our Policies page.',
+      policiesLink: '/policies',
+    };
+  }
+  if (/location|address|map|where|hour|timing|open|close|visit|contact|deliver|pickup|shipping|omr|chennai|thoraipakkam/.test(lower)) {
+    return {
+      text: 'Store pickup is available daily from 10:00 AM – 10:00 PM at MAX MOBILES, 399A, OMR Main Road, OMR Service Road, Chennai – 600096. Local delivery is available in selected areas of OMR and Chennai. Orders are confirmed only via official call, WhatsApp, or payment confirmation.',
+      policiesLink: '/policies',
+    };
   }
   if (/^(hi|hello|hey|vanakkam)\b/.test(lower)) {
-    return "Hi! I'm MaxBot. Ask me to find phones (like 'iPhone stock' or 'under 25000'), or tap 'EMI options?' or 'Shop location?' below.";
+    return {
+      text: "Hi! I'm MaxBot. Ask me to find phones (like 'iPhone stock' or 'under 25000'), or ask about warranty, returns, exchange, Bajaj EMI, delivery, or store hours!",
+    };
   }
   return null;
 }
@@ -277,6 +318,8 @@ export default function ChatWidget({ products = [] }) {
 
     let replyText = '';
     let replyProducts = [];
+    let replyPoliciesLink = null;
+    let showFallbackActions = false;
 
     if (matched.length > 0 && hasCriteria) {
       const priceNote =
@@ -290,7 +333,8 @@ export default function ChatWidget({ products = [] }) {
       replyText = `I found ${matched.length} matching device${matched.length === 1 ? '' : 's'}${priceNote} in Today's Stock:`;
       replyProducts = matched.slice(0, 4);
     } else if (faqReply) {
-      replyText = faqReply;
+      replyText = faqReply.text;
+      replyPoliciesLink = faqReply.policiesLink || null;
     } else {
       // 3. Optional Gemini API hook (falls back cleanly if unset or fails)
       const aiReply = await askGeminiIfConfigured(text, products);
@@ -298,14 +342,13 @@ export default function ChatWidget({ products = [] }) {
         replyText = aiReply;
       } else if (hasCriteria && products.length > 0) {
         replyText =
-          "I couldn't find an exact match in Today's Stock right now. Here's what's currently available — or ask about warranty, exchange, or visiting our OMR Chennai store:";
+          "I couldn't find an exact match in Today's Stock right now. Here's what's currently available, or reach out to our store team directly:";
         replyProducts = products.slice(0, 3);
-      } else if (products.length === 0) {
-        replyText =
-          "There are no devices uploaded yet in Today's Stock. You can still ask me about warranty, exchange, payments, or visiting MAX MOBILES (OMR Chennai).";
+        showFallbackActions = true;
       } else {
         replyText =
-          "I can help check Today's Stock or answer questions about warranty, phone exchange, payment options, and our OMR Chennai store. Try asking for 'iPhone' or 'under ₹25,000'!";
+          "I'm not 100% sure about that—our store team can help you directly! Call us during store hours (10:00 AM – 10:00 PM daily) or message us on WhatsApp.";
+        showFallbackActions = true;
       }
     }
 
@@ -316,6 +359,8 @@ export default function ChatWidget({ products = [] }) {
         role: 'assistant',
         text: replyText,
         products: replyProducts,
+        policiesLink: replyPoliciesLink,
+        showActions: showFallbackActions,
       },
     ]);
     setSending(false);
@@ -378,6 +423,38 @@ export default function ChatWidget({ products = [] }) {
                   }`}
                 >
                   {msg.text}
+                  {msg.policiesLink && (
+                    <div className="mt-2 pt-2 border-t border-[#E5E5E5]">
+                      <Link
+                        to={msg.policiesLink}
+                        onClick={() => setIsOpen(false)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#1428A0] hover:underline"
+                      >
+                        <span>View Store Policies &amp; Terms</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  )}
+                  {msg.showActions && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <a
+                        href={ADMIN_PHONE_TEL}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-black hover:bg-[#1428A0] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors"
+                      >
+                        <Phone className="h-3 w-3" />
+                        <span>Call Store</span>
+                      </a>
+                      <a
+                        href={`https://wa.me/${ADMIN_WHATSAPP_NUMBER}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#128C7E] hover:bg-[#0E7468] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        <span>WhatsApp Us</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 {/* Clickable product matches linking to /product/:id */}

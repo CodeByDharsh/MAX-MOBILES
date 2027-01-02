@@ -14,20 +14,17 @@ function scrollToElement(id) {
   attempt();
 }
 
-export default function NavBar({ selectedCategory, onSelectCategory }) {
+const CATEGORY_LINKS = [
+  { label: 'MOBILES', slug: 'mobiles' },
+  { label: 'LAPTOPS', slug: 'laptops' },
+  { label: 'AIRPODS', slug: 'airpods' },
+  { label: 'ACCESSORIES', slug: 'accessories' },
+];
+
+export default function NavBar() {
   const favorites = useFavorites();
   const location = useLocation();
   const navigate = useNavigate();
-
-  const handleCategoryClick = (category) => {
-    const nextCategory =
-      location.pathname === '/' && selectedCategory === category ? null : category;
-    onSelectCategory?.(nextCategory);
-    if (location.pathname !== '/') {
-      navigate('/');
-    }
-    scrollToElement('stock-grid');
-  };
 
   const handleScrollLink = (targetId) => {
     if (location.pathname !== '/') {
@@ -36,13 +33,14 @@ export default function NavBar({ selectedCategory, onSelectCategory }) {
     scrollToElement(targetId);
   };
 
-  const isMobilesActive =
-    location.pathname === '/' && selectedCategory === 'Mobiles';
-  const isGadgetsActive =
-    location.pathname === '/' && selectedCategory === 'Gadgets';
-
   const baseItemClass =
-    'relative shrink-0 whitespace-nowrap px-3.5 sm:px-5 py-3.5 text-xs sm:text-[13px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1428A0] border-b-2';
+    'relative shrink-0 whitespace-nowrap px-3 sm:px-5 py-3.5 text-xs sm:text-[13px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1428A0] border-b-2';
+
+  const activeCategorySlug = location.pathname.startsWith('/category/')
+    ? location.pathname.split('/')[2]?.toLowerCase()
+    : location.pathname.startsWith('/brand/') && location.pathname.split('/').length >= 4
+      ? location.pathname.split('/')[2]?.toLowerCase()
+      : null;
 
   return (
     <nav
@@ -50,36 +48,26 @@ export default function NavBar({ selectedCategory, onSelectCategory }) {
       className="w-full bg-white border-b border-[#E5E5E5]"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-1 sm:gap-3 overflow-x-auto no-scrollbar">
-          {/* 1. MOBILES */}
-          <button
-            type="button"
-            onClick={() => handleCategoryClick('Mobiles')}
-            aria-pressed={isMobilesActive}
-            className={`${baseItemClass} ${
-              isMobilesActive
-                ? 'text-black border-black'
-                : 'text-[#555555] border-transparent hover:text-black'
-            }`}
-          >
-            MOBILES
-          </button>
+        <div className="flex items-center gap-1 sm:gap-2.5 overflow-x-auto no-scrollbar">
+          {/* 1–4: MOBILES | LAPTOPS | AIRPODS | ACCESSORIES */}
+          {CATEGORY_LINKS.map((tab) => {
+            const isActive = activeCategorySlug === tab.slug;
+            return (
+              <NavLink
+                key={tab.slug}
+                to={`/category/${tab.slug}`}
+                className={`${baseItemClass} ${
+                  isActive
+                    ? 'text-black border-black'
+                    : 'text-[#555555] border-transparent hover:text-black'
+                }`}
+              >
+                {tab.label}
+              </NavLink>
+            );
+          })}
 
-          {/* 2. GADGETS */}
-          <button
-            type="button"
-            onClick={() => handleCategoryClick('Gadgets')}
-            aria-pressed={isGadgetsActive}
-            className={`${baseItemClass} ${
-              isGadgetsActive
-                ? 'text-black border-black'
-                : 'text-[#555555] border-transparent hover:text-black'
-            }`}
-          >
-            GADGETS
-          </button>
-
-          {/* 3. CONTACT */}
+          {/* 5. CONTACT */}
           <button
             type="button"
             onClick={() => handleScrollLink('contact-footer')}
@@ -88,7 +76,7 @@ export default function NavBar({ selectedCategory, onSelectCategory }) {
             CONTACT
           </button>
 
-          {/* 4. SAVED */}
+          {/* 6. SAVED */}
           <NavLink
             to="/saved"
             className={({ isActive }) =>
@@ -107,15 +95,6 @@ export default function NavBar({ selectedCategory, onSelectCategory }) {
               </span>
             )}
           </NavLink>
-
-          {/* 5. FAQ */}
-          <button
-            type="button"
-            onClick={() => handleScrollLink('faq-section')}
-            className={`${baseItemClass} text-[#555555] border-transparent hover:text-black`}
-          >
-            FAQ
-          </button>
         </div>
       </div>
     </nav>

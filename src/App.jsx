@@ -5,13 +5,15 @@ import TopHeader from './components/TopHeader.jsx';
 import NavBar from './components/NavBar.jsx';
 import BrandsRow from './components/BrandsRow.jsx';
 import TodaysStockBanner from './components/TodaysStockBanner.jsx';
-import FaqSection from './components/FaqSection.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
 import SocialDock from './components/SocialDock.jsx';
 import PlaceholderPage from './pages/PlaceholderPage.jsx';
 import ProductDetailPage from './pages/ProductDetailPage.jsx';
 import BrandPage from './pages/BrandPage.jsx';
+import CategoryPage from './pages/CategoryPage.jsx';
 import CartPage from './pages/CartPage.jsx';
+import BillPage from './pages/BillPage.jsx';
+import PoliciesPage from './pages/PoliciesPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import SavedPage from './pages/SavedPage.jsx';
 import { supabase, isSupabaseConfigured } from './lib/supabase.js';
@@ -21,8 +23,6 @@ function HomePage({
   productsLoading,
   productsError,
   searchQuery,
-  selectedCategory,
-  onClearCategory,
   onClearSearch,
 }) {
   const [selectedBrand, setSelectedBrand] = useState(null);
@@ -38,22 +38,16 @@ function HomePage({
         loading={productsLoading}
         error={productsError}
         selectedBrand={selectedBrand}
-        selectedCategory={selectedCategory}
         searchQuery={searchQuery}
         onClearBrand={() => setSelectedBrand(null)}
-        onClearCategory={onClearCategory}
         onClearSearch={onClearSearch}
       />
-
-      {/* FAQ Accordion Section */}
-      <FaqSection />
     </>
   );
 }
 
 export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState(null);
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(isSupabaseConfigured);
   const [productsError, setProductsError] = useState('');
@@ -96,11 +90,8 @@ export default function App() {
         onSearchChange={setSearchQuery}
       />
 
-      {/* Layer 2 – Navigation Bar (5 items: MOBILES | GADGETS | CONTACT | SAVED | FAQ) */}
-      <NavBar
-        selectedCategory={selectedCategory}
-        onSelectCategory={setSelectedCategory}
-      />
+      {/* Layer 2 – Navigation Bar */}
+      <NavBar />
 
       {/* Main Content */}
       <main className="flex-1">
@@ -113,13 +104,31 @@ export default function App() {
                 productsLoading={productsLoading}
                 productsError={productsError}
                 searchQuery={searchQuery}
-                selectedCategory={selectedCategory}
-                onClearCategory={() => setSelectedCategory(null)}
                 onClearSearch={() => setSearchQuery('')}
               />
             }
           />
           <Route path="/product/:id" element={<ProductDetailPage />} />
+          <Route
+            path="/category/:categoryName"
+            element={
+              <CategoryPage
+                products={products}
+                loading={productsLoading}
+                error={productsError}
+              />
+            }
+          />
+          <Route
+            path="/brand/:category/:brandName"
+            element={
+              <BrandPage
+                products={products}
+                loading={productsLoading}
+                error={productsError}
+              />
+            }
+          />
           <Route
             path="/brand/:brandName"
             element={
@@ -134,7 +143,9 @@ export default function App() {
             }
           />
           <Route path="/cart" element={<CartPage />} />
+          <Route path="/bill/:orderId" element={<BillPage />} />
           <Route path="/saved" element={<SavedPage />} />
+          <Route path="/policies" element={<PoliciesPage />} />
           <Route
             path="/gadgets"
             element={
@@ -260,19 +271,24 @@ export default function App() {
               </h3>
               <ul className="space-y-2.5 text-sm text-white/80">
                 <li>
-                  <a href="/#faq-section" className="hover:text-white transition-colors">
-                    FAQ
-                  </a>
-                </li>
-                <li>
                   <a
                     href="https://www.google.com/maps/search/?api=1&query=Max+Mobiles+Raju+Nagar+Thoraipakkam+Chennai+600097"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-white transition-colors"
                   >
-                    Get Directions
+                    Directions
                   </a>
+                </li>
+                <li>
+                  <Link to="/policies" className="hover:text-white transition-colors">
+                    Policies &amp; Terms
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/policies?tab=terms" className="hover:text-white transition-colors">
+                    Terms &amp; Conditions
+                  </Link>
                 </li>
                 <li>
                   <Link to="/contact" className="hover:text-white transition-colors">

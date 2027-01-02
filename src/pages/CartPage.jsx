@@ -19,12 +19,13 @@ import useCart, {
   updateCartQuantity,
   removeFromCart,
 } from '../hooks/useCart.js';
-import { formatPriceINR, parsePrice } from '../lib/catalog.js';
+import { formatPriceINR, parsePrice, getDisplayProductCode } from '../lib/catalog.js';
 import {
   ADMIN_WHATSAPP_NUMBER,
   ADMIN_PHONE_DISPLAY,
   ADMIN_PHONE_TEL,
 } from '../config/store.js';
+import { supabase } from '../lib/supabase.js';
 
 const FULFILLMENT_OPTIONS = ['Store Pickup', 'Local Delivery'];
 const PAYMENT_OPTIONS = ['UPI', 'Cash', 'Card', 'EMI'];
@@ -51,11 +52,18 @@ export default function CartPage() {
   const [formError, setFormError] = useState('');
   const [fallbackOrderId] = useState(() => generateOrderId());
   const [reservationSlip, setReservationSlip] = useState(null);
+  const [savingOrder, setSavingOrder] = useState(false);
 
   const isLocalDelivery = fulfillment === 'Local Delivery';
 
   const buildWhatsAppMessage = (slip = null) => {
     const orderId = slip ? slip.orderId : fallbackOrderId;
+    const createdAt =
+      slip?.createdAt ||
+      new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
     const slipItems = slip ? slip.items : items;
     const slipTotal = slip ? slip.subtotal : subtotal;
     const nameValue = slip ? slip.customerName : customerName.trim();
@@ -72,7 +80,9 @@ export default function CartPage() {
         : '';
 
     const lines = [
+      'MAX MOBILES — ORDER RESERVATION E-BILL',
       `Order ID: ${orderId}`,
+      `Date/Time: ${createdAt}`,
       `Name: ${nameValue || 'Customer'}`,
       `Phone: ${phoneValue || 'Not provided'}`,
       `Fulfillment: ${fulfillmentValue}`,
@@ -81,18 +91,22 @@ export default function CartPage() {
       ...(noteValue ? [`Note: ${noteValue}`] : []),
       '',
       'Items:',
-      ...slipItems.map(
-        (item, idx) =>
-          `${idx + 1}. ${item.name} × ${item.quantity} (${formatPriceINR(
-            item.price,
-          )} each) — ${formatPriceINR(
-            Number(parsePrice(item.price)) * Number(item.quantity || 1),
-          )}`,
-      ),
+      ...slipItems.map((item, idx) => {
+        const code = getDisplayProductCode(item);
+        const specs = item.storage ? ` (${item.storage})` : '';
+        const unit = formatPriceINR(item.price);
+        const lineTotal = formatPriceINR(
+          parsePrice(item.price) * Number(item.quantity || 1),
+        );
+        return `${idx + 1}. [${code}] ${item.name}${specs} × ${item.quantity} @ ${unit} = ${lineTotal}`;
+      }),
       '',
-      `Grand Total: ${formatPriceINR(slipTotal)}`,
+      `Total Amount: ${formatPriceINR(slipTotal)}`,
       '',
-      'Please confirm stock availability and share the official payment QR.',
+      'No online payments on website — please verify stock and share official QR on WhatsApp.',
+      '',
+      'View / Download Official E-Bill:',
+      `${window.location.origin}/bill/${orderId}`,
     ];
 
     return `https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${encodeURIComponent(
@@ -100,7 +114,42 @@ export default function CartPage() {
     )}`;
   };
 
-  const handleGenerateSlip = (e) => {
+  const persistOrderToSupabase = async (slip) => {
+    if (!supabase || !slip || slip.savedToDb) return;
+    const serializedItems = slip.items.map((item) => ({
+      product_code: getDisplayProductCode(item),
+      name: item.name,
+      brand: item.brand || null,
+      storage: item.storage || null,
+      price: parsePrice(item.price),
+      qty: Number(item.quantity || 1),
+      imei_number: item.imei_number || null,
+    }));
+
+    const { error } = await supabase.from('orders').insert([
+      {
+        order_id: slip.orderId,
+        customer_name: slip.customerName,
+        customer_phone: slip.phone,
+        customer_notes: slip.note || null,
+        fulfillment: slip.fulfillment,
+        delivery_address: slip.deliveryAddress
+          ? `${slip.deliveryAddress}${slip.landmark ? ` (Landmark: ${slip.landmark})` : ''}`
+          : null,
+        payment_preference: slip.paymentPreference,
+        items: serializedItems,
+        total_amount: slip.subtotal,
+      },
+    ]);
+
+    if (!error) {
+      setReservationSlip((prev) =>
+        prev && prev.orderId === slip.orderId ? { ...prev, savedToDb: true } : prev,
+      );
+    }
+  };
+
+  const handleGenerateSlip = async (e) => {
     e.preventDefault();
     const trimmedName = customerName.trim();
     const trimmedPhone = phone.trim();
@@ -120,7 +169,8 @@ export default function CartPage() {
     }
 
     setFormError('');
-    setReservationSlip({
+    setSavingOrder(true);
+    const newSlip = {
       orderId: generateOrderId(),
       createdAt: new Date().toLocaleString('en-IN', {
         dateStyle: 'medium',
@@ -135,7 +185,17 @@ export default function CartPage() {
       note: note.trim(),
       items: items.map((item) => ({ ...item })),
       subtotal,
-    });
+      savedToDb: false,
+    };
+
+    setReservationSlip(newSlip);
+    try {
+      await persistOrderToSupabase(newSlip);
+    } catch {
+      // Non-blocking: customer can still view/print/send slip
+    } finally {
+      setSavingOrder(false);
+    }
   };
 
   return (
@@ -201,11 +261,16 @@ export default function CartPage() {
                   <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        {item.brand && (
-                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1428A0]">
-                            {item.brand}
-                          </p>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-bold text-[#1428A0] bg-white border border-[#E5E5E5] rounded-full px-2 py-0.5">
+                            {getDisplayProductCode(item)}
+                          </span>
+                          {item.brand && (
+                            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1428A0]">
+                              {item.brand}
+                            </p>
+                          )}
+                        </div>
                         <Link
                           to={`/product/${item.id}`}
                           className="font-display text-sm sm:text-lg font-bold text-black hover:text-[#1428A0] transition-colors line-clamp-2"
@@ -452,10 +517,11 @@ export default function CartPage() {
               <div className="space-y-2.5 pt-2">
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-black hover:bg-[#1428A0] px-6 py-3.5 text-sm font-semibold text-white transition-colors cursor-pointer"
+                  disabled={savingOrder}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-black hover:bg-[#1428A0] disabled:opacity-60 px-6 py-3.5 text-sm font-semibold text-white transition-colors cursor-pointer"
                 >
                   <FileText className="h-4 w-4" />
-                  <span>Generate Reservation Slip</span>
+                  <span>{savingOrder ? 'Generating E-Bill...' : 'Generate Reservation Slip'}</span>
                 </button>
 
                 <Link
@@ -590,6 +656,9 @@ export default function CartPage() {
                     return (
                       <tr key={item.id}>
                         <td className="py-3 pr-2 font-medium text-black">
+                          <span className="block font-mono text-[10px] text-[#1428A0]">
+                            {getDisplayProductCode(item)}
+                          </span>
                           {item.name}
                         </td>
                         <td className="py-3 px-2 text-center text-[#555555] tabular-nums">
@@ -639,6 +708,7 @@ export default function CartPage() {
                   href={buildWhatsAppMessage(reservationSlip)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => persistOrderToSupabase(reservationSlip)}
                   className="inline-flex items-center justify-center gap-2 rounded-full bg-black hover:bg-[#1428A0] px-5 py-3.5 text-xs sm:text-sm font-semibold text-white transition-colors"
                 >
                   <MessageCircle className="h-4 w-4 shrink-0" />
@@ -651,7 +721,7 @@ export default function CartPage() {
                   className="inline-flex items-center justify-center gap-2 rounded-full bg-white border border-[#E5E5E5] hover:border-black px-5 py-3.5 text-xs sm:text-sm font-semibold text-black transition-colors cursor-pointer"
                 >
                   <Printer className="h-4 w-4 shrink-0" />
-                  <span>Download / Print Slip (PDF)</span>
+                  <span>Download / Print E-Bill</span>
                 </button>
               </div>
 

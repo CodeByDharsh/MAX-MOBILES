@@ -5,61 +5,87 @@ import { BRAND_ITEMS } from '../components/BrandsRow.jsx';
 import ProductCard from '../components/ProductCard.jsx';
 import useFavorites from '../hooks/useFavorites.js';
 import { matchesBrandFilter, matchesCategoryFilter } from '../lib/catalog.js';
+import { ADMIN_WHATSAPP_NUMBER } from '../config/store.js';
 
-const CATEGORY_TABS = ['All', 'Mobiles', 'Gadgets', 'Accessories'];
+const CATEGORY_TABS = ['All', 'Mobiles', 'Laptops', 'AirPods', 'Accessories'];
 
 function resolveBrandDisplayName(brandParam) {
   if (!brandParam) return 'Brand';
-  const normalized = brandParam.trim().toLowerCase();
+  const decoded = decodeURIComponent(brandParam).trim();
+  const normalized = decoded.toLowerCase();
   const match = BRAND_ITEMS.find(
     (b) => b.slug === normalized || b.name.toLowerCase() === normalized,
   );
   if (match) return match.name;
-  return brandParam.charAt(0).toUpperCase() + brandParam.slice(1);
+  return decoded
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+function resolveCategoryTitle(categoryParam) {
+  if (!categoryParam) return null;
+  const lower = categoryParam.trim().toLowerCase();
+  if (lower === 'airpods') return 'AirPods & Audio';
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
 export default function BrandPage({ products = [], loading = false, error = '' }) {
-  const { brandName } = useParams();
+  const { category, brandName } = useParams();
   const [activeCategory, setActiveCategory] = useState('All');
   const favorites = useFavorites();
 
   useEffect(() => {
     setActiveCategory('All');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [brandName]);
+  }, [category, brandName]);
 
   const displayBrand = resolveBrandDisplayName(brandName);
+  const categoryTitle = resolveCategoryTitle(category);
 
   const brandProducts = useMemo(() => {
-    return products.filter((product) => matchesBrandFilter(product, displayBrand));
-  }, [products, displayBrand]);
+    return products.filter((product) => {
+      if (!matchesBrandFilter(product, displayBrand)) return false;
+      if (category && !matchesCategoryFilter(product, category)) return false;
+      return true;
+    });
+  }, [products, displayBrand, category]);
 
   const filteredProducts = useMemo(() => {
-    if (activeCategory === 'All') return brandProducts;
+    if (category || activeCategory === 'All') return brandProducts;
     return brandProducts.filter((product) =>
       matchesCategoryFilter(product, activeCategory),
     );
-  }, [brandProducts, activeCategory]);
+  }, [brandProducts, category, activeCategory]);
 
   return (
     <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       {/* Top Breadcrumb + Header */}
       <div className="mb-6 sm:mb-8 space-y-4">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-black hover:text-[#1428A0] transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Home</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-semibold">
+          <Link
+            to={category ? `/category/${category}` : '/'}
+            className="inline-flex items-center gap-1.5 text-black hover:text-[#1428A0] transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>{categoryTitle ? `Back to ${categoryTitle}` : 'Back to Home'}</span>
+          </Link>
+          {category && (
+            <Link to="/" className="text-[#555555] hover:text-black transition-colors">
+              • Home
+            </Link>
+          )}
+        </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E5] pb-5">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1428A0]">
-              MAX MOBILES • Brand Store
+              MAX MOBILES • {categoryTitle ? `${categoryTitle} Store` : 'Brand Store'}
             </p>
             <h1 className="mt-1 font-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-black">
-              {displayBrand} Store — Mobiles &amp; Gadgets
+              {categoryTitle
+                ? `${displayBrand} ${categoryTitle}`
+                : `${displayBrand} Store — Mobiles & Gadgets`}
             </h1>
           </div>
           <p className="text-sm font-medium text-[#555555]">
@@ -69,32 +95,34 @@ export default function BrandPage({ products = [], loading = false, error = '' }
           </p>
         </div>
 
-        {/* Category Filter Pills */}
-        <div
-          role="tablist"
-          aria-label={`Filter ${displayBrand} products by category`}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
-        >
-          {CATEGORY_TABS.map((category) => {
-            const isSelected = activeCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => setActiveCategory(category)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition-colors border cursor-pointer ${
-                  isSelected
-                    ? 'bg-black border-black text-white'
-                    : 'bg-[#F5F5F7] border-[#E5E5E5] text-black hover:border-black/40'
-                }`}
-              >
-                {category}
-              </button>
-            );
-          })}
-        </div>
+        {/* Category Filter Pills (shown when browsing /brand/:brandName without a preset category) */}
+        {!category && (
+          <div
+            role="tablist"
+            aria-label={`Filter ${displayBrand} products by category`}
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
+          >
+            {CATEGORY_TABS.map((catTab) => {
+              const isSelected = activeCategory === catTab;
+              return (
+                <button
+                  key={catTab}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveCategory(catTab)}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition-colors border cursor-pointer ${
+                    isSelected
+                      ? 'bg-black border-black text-white'
+                      : 'bg-[#F5F5F7] border-[#E5E5E5] text-black hover:border-black/40'
+                  }`}
+                >
+                  {catTab}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Loading Skeleton */}
@@ -136,18 +164,17 @@ export default function BrandPage({ products = [], loading = false, error = '' }
           </div>
 
           <h2 className="font-display text-xl font-bold text-black max-w-lg mx-auto">
-            {activeCategory !== 'All'
+            {!category && activeCategory !== 'All'
               ? `No ${displayBrand} ${activeCategory.toLowerCase()} in stock right now.`
-              : `No ${displayBrand} stock added yet — check back soon or WhatsApp us!`}
+              : `No ${displayBrand}${categoryTitle ? ` ${categoryTitle.toLowerCase()}` : ''} stock added yet — check back soon or WhatsApp us!`}
           </h2>
 
           <p className="mt-2 text-sm text-[#555555] max-w-md mx-auto">
-            Message our Thoraipakkam store on WhatsApp to request a model or browse all
-            available arrivals on the homepage.
+            Message our store on WhatsApp to request a model or browse all available arrivals on the homepage.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {activeCategory !== 'All' && (
+            {!category && activeCategory !== 'All' && (
               <button
                 type="button"
                 onClick={() => setActiveCategory('All')}
@@ -163,8 +190,8 @@ export default function BrandPage({ products = [], loading = false, error = '' }
               Return Home
             </Link>
             <a
-              href={`https://wa.me/917305685950?text=${encodeURIComponent(
-                `Hi MAX MOBILES, I'm looking for ${displayBrand} devices in stock.`,
+              href={`https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                `Hi MAX MOBILES, I'm looking for ${displayBrand} ${categoryTitle || 'devices'} in stock.`,
               )}`}
               target="_blank"
               rel="noopener noreferrer"
