@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronLeft,
@@ -7,33 +6,14 @@ import {
   PackageOpen,
   AlertCircle,
   X,
-  Image as ImageIcon,
-  Heart,
 } from 'lucide-react';
 import { useReveal } from '../hooks/useReveal.js';
-import useFavorites, { toggleFavorite } from '../hooks/useFavorites.js';
-
-function formatPriceINR(value) {
-  const num = Number(value);
-  if (Number.isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(num);
-}
-
-const BRAND_ALIASES = {
-  apple: ['apple', 'iphone', 'ipad', 'macbook', 'airpods', 'watch'],
-  samsung: ['samsung', 'galaxy'],
-  oneplus: ['oneplus', 'one plus', 'nord'],
-  xiaomi: ['xiaomi', 'redmi', 'mi', 'poco'],
-  vivo: ['vivo', 'iqoo'],
-  oppo: ['oppo'],
-  realme: ['realme'],
-  nothing: ['nothing', 'cmf'],
-  google: ['google', 'pixel'],
-};
+import useFavorites from '../hooks/useFavorites.js';
+import ProductCard from './ProductCard.jsx';
+import {
+  matchesBrandFilter,
+  matchesCategoryFilter,
+} from '../lib/catalog.js';
 
 const ANNOUNCEMENTS = [
   'Mobiles & Gadgets Updated Daily',
@@ -71,46 +51,6 @@ const OFFER_SLIDES = [
     bgClass: 'from-[#F5F5F7] via-[#F6F8FA] to-[#E0F2FE]',
   },
 ];
-
-function matchesBrandFilter(product, selectedBrand) {
-  if (!selectedBrand) return true;
-  const normalizedSelected = selectedBrand.trim().toLowerCase();
-  const searchable = [product.brand, product.name, product.category]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-
-  const aliases = BRAND_ALIASES[normalizedSelected];
-  if (aliases) {
-    return aliases.some((alias) => searchable.includes(alias));
-  }
-  return searchable.includes(normalizedSelected);
-}
-
-function matchesCategoryFilter(product, selectedCategory) {
-  if (!selectedCategory) return true;
-  const cat = (product.category || '').trim().toLowerCase();
-  const name = (product.name || '').trim().toLowerCase();
-  const target = selectedCategory.trim().toLowerCase();
-
-  if (target === 'mobiles') {
-    return cat.includes('mobile') || cat.includes('phone') || name.includes('iphone');
-  }
-  if (target === 'gadgets') {
-    return (
-      cat.includes('gadget') ||
-      cat.includes('watch') ||
-      cat.includes('tablet') ||
-      cat.includes('ipad') ||
-      cat.includes('laptop') ||
-      cat.includes('audio') ||
-      cat.includes('game') ||
-      cat.includes('console') ||
-      cat.includes('accessor')
-    );
-  }
-  return cat.includes(target);
-}
 
 export default function TodaysStockBanner({
   products = [],
@@ -452,7 +392,7 @@ export default function TodaysStockBanner({
           </div>
         )}
 
-        {/* Clean Studio-Style Product Grid with gentle hover zoom + shadow lift */}
+        {/* Clean Studio-Style Product Grid */}
         {!loading && !error && filteredProducts.length > 0 && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 xl:grid-cols-6">
             {filteredProducts.map((product) => {
@@ -461,62 +401,11 @@ export default function TodaysStockBanner({
               );
 
               return (
-                <article
+                <ProductCard
                   key={product.id}
-                  className="group relative flex flex-col rounded-2xl border border-[#E5E5E5] bg-[#F7F7F7] p-2.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-black/25 hover:bg-white hover:shadow-[0_18px_40px_rgba(0,0,0,0.08)] sm:rounded-2xl sm:p-3 lg:p-3"
-                >
-                  <Link
-                    to={`/product/${product.id}`}
-                    state={{ product }}
-                    className="flex flex-1 flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0]"
-                  >
-                    {/* Studio Photo Frame */}
-                    <div className="mb-2 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#E5E5E5]/70 bg-white sm:mb-3">
-                      {product.image_url || product.image_urls?.[0] ? (
-                        <img
-                          src={product.image_url || product.image_urls[0]}
-                          alt={product.name}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
-                        />
-                      ) : (
-                        <ImageIcon className="h-10 w-10 text-[#A1A1AA]" />
-                      )}
-                    </div>
-
-                    {/* Minimal Editorial Info */}
-                    <div className="flex flex-1 flex-col items-center text-center">
-                      <h3 className="line-clamp-2 font-display text-xs font-semibold leading-snug tracking-[-0.015em] text-black transition-colors group-hover:text-[#1428A0] sm:text-sm">
-                        {product.name}
-                      </h3>
-
-                      <p className="mt-1 font-display text-sm font-bold text-black sm:mt-1.5 sm:text-base">
-                        {formatPriceINR(product.price)}
-                      </p>
-
-                      <div className="mt-auto flex items-center justify-center gap-2 pt-2 sm:pt-3">
-                        <span className="inline-flex items-center justify-center rounded-full bg-black px-3 py-1.5 text-[10px] font-semibold text-white transition-colors duration-200 group-hover:bg-[#1428A0] sm:px-3.5 sm:py-2 sm:text-[11px]">
-                          View details
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorite(product)}
-                    aria-pressed={isSaved}
-                    aria-label={`${isSaved ? 'Remove' : 'Save'} ${product.name} ${
-                      isSaved ? 'from' : 'to'
-                    } saved gadgets`}
-                    className="absolute right-5 top-5 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E5E5] bg-white/95 text-[#555555] shadow-sm transition-colors hover:text-[#1428A0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] sm:right-8 sm:top-8"
-                  >
-                    <Heart
-                      className={`h-4 w-4 ${
-                        isSaved ? 'fill-[#1428A0] text-[#1428A0]' : ''
-                      }`}
-                    />
-                  </button>
-                </article>
+                  product={product}
+                  isSaved={isSaved}
+                />
               );
             })}
           </div>

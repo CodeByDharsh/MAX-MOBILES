@@ -124,3 +124,33 @@
     animation: none;
   }
 }
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #ebill-receipt,
+  #ebill-receipt * {
+    visibility: visible !important;
+  }
+
+  #ebill-receipt {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: 1px solid #E5E5E5 !important;
+    background: #FFFFFF !important;
+  }
+}

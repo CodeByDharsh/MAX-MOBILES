@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Search, ShoppingCart, Menu, X, Heart } from 'lucide-react';
 import useFavorites from '../hooks/useFavorites.js';
+import useCart from '../hooks/useCart.js';
 
 const MOBILE_NAV_LINKS = [
   { label: 'Home', to: '/' },
@@ -21,6 +22,7 @@ export default function TopHeader({ searchQuery = '', onSearchChange }) {
   const navigate = useNavigate();
   const location = useLocation();
   const favorites = useFavorites();
+  const { totalCount } = useCart();
 
   useEffect(() => {
     if (mobileSearchOpen && searchInputRef.current) {
@@ -75,18 +77,20 @@ export default function TopHeader({ searchQuery = '', onSearchChange }) {
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[#E5E5E5]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
-          {/* Left: Transparent Brand Mark + Italic Serif Wordmark */}
+          {/* Left: Original Black-Background Logo + Syne Wordmark */}
           <Link
             to="/"
             onClick={() => setMenuOpen(false)}
-            className="flex items-center gap-2 shrink-0 pr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] rounded-lg"
+            className="flex items-center gap-2.5 shrink-0 pr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] rounded-lg"
             aria-label="MAX MOBILES Home"
           >
-            <img
-              src="/logo-mark.svg"
-              alt=""
-              className="h-7 w-9 sm:h-8 sm:w-11 object-contain shrink-0 transition-transform duration-200 hover:scale-105"
-            />
+            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg overflow-hidden bg-[#0D0D0D] shrink-0 transition-transform duration-200 hover:scale-105">
+              <img
+                src="/maxmobi.jpeg"
+                alt="MAX MOBILES Logo"
+                className="h-full w-full object-cover scale-105"
+              />
+            </div>
             <div className="flex flex-col leading-none">
               <span className="font-logo text-[15px] sm:text-[17px] font-bold tracking-[0.04em] text-black">
                 MAX MOBILES
@@ -146,21 +150,21 @@ export default function TopHeader({ searchQuery = '', onSearchChange }) {
               {mobileSearchOpen ? <X className="h-[18px] w-[18px]" /> : <Search className="h-[18px] w-[18px]" />}
             </button>
 
-            {/* Cart icon with minimal 0 badge */}
-            <button
-              type="button"
-              onClick={handleCartClick}
-              aria-label="Shopping cart, 0 items"
-              className="relative flex h-9 w-9 items-center justify-center rounded-full text-black hover:bg-[#F5F5F7] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0]"
+            {/* Cart icon linking to /cart with live quantity badge */}
+            <Link
+              to="/cart"
+              onClick={() => setMenuOpen(false)}
+              aria-label={`Shopping cart, ${totalCount} item${totalCount === 1 ? '' : 's'}`}
+              className="relative flex h-9 w-9 items-center justify-center rounded-full text-black hover:bg-[#F5F5F7] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0]"
             >
               <ShoppingCart className="h-[18px] w-[18px]" />
               <span
                 aria-hidden="true"
                 className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[9px] font-bold text-white ring-2 ring-white"
               >
-                0
+                {totalCount}
               </span>
-            </button>
+            </Link>
 
             {/* Mobile Menu / More icon */}
             <button

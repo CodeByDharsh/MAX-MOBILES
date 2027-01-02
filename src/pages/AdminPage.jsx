@@ -15,19 +15,59 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { BRANDS } from '../components/BrandsRow.jsx';
+
+const ADMIN_BRAND_SUGGESTIONS = [
+  'Apple',
+  'Samsung',
+  'OnePlus',
+  'Xiaomi',
+  'Vivo',
+  'Oppo',
+  'Realme',
+  'Nothing',
+  'Google',
+  'Motorola',
+  'iQOO',
+  'Poco',
+  'Redmi',
+  'Dell',
+  'HP',
+  'Lenovo',
+  'Sony',
+  'JBL',
+];
 
 const CATEGORIES = ['Mobiles', 'Gadgets', 'Game', 'Accessories'];
-const CONDITIONS = ['Like New', 'Mint', 'Good', 'Fair', 'Box Piece'];
+const STORAGE_OPTIONS = ['64GB', '128GB', '256GB', '512GB', '1TB', '2TB', 'N/A'];
+const CONDITIONS = [
+  'Super (90% - 100%)',
+  'Good (50% - 89%)',
+  'Fair (< 45%)',
+];
+const STOCK_TYPES = ['Used', 'Sealed', 'Sealed Cut', 'Demo'];
+const WARRANTY_OPTIONS = [
+  '6 Months Store Warranty',
+  '12 Months Brand Warranty',
+  '3 Months Store Warranty',
+  'No Warranty',
+];
 
 const INITIAL_FORM = {
   name: '',
   brand: 'Apple',
   category: 'Mobiles',
-  storage: '',
+  storage: '128GB',
   colour: '',
-  condition: 'Like New',
+  condition: 'Super (90% - 100%)',
+  stock_type: 'Used',
   price: '',
+  original_price: '',
+  offer_price: '',
+  emi_monthly: '',
+  warranty: '6 Months Store Warranty',
+  extended_warranty: '',
+  rating: '',
+  review_count: '',
   stock: '1',
 };
 
@@ -232,10 +272,20 @@ export default function AdminPage() {
       name: product.name || '',
       brand: product.brand || 'Apple',
       category: product.category || 'Mobiles',
-      storage: product.storage || '',
+      storage: product.storage || '128GB',
       colour: product.colour || '',
-      condition: product.condition || 'Like New',
+      condition: CONDITIONS.includes(product.condition)
+        ? product.condition
+        : 'Super (90% - 100%)',
+      stock_type: STOCK_TYPES.includes(product.stock_type) ? product.stock_type : 'Used',
       price: product.price != null ? String(product.price) : '',
+      original_price: product.original_price != null ? String(product.original_price) : '',
+      offer_price: product.offer_price != null ? String(product.offer_price) : '',
+      emi_monthly: product.emi_monthly != null ? String(product.emi_monthly) : '',
+      warranty: product.warranty || '6 Months Store Warranty',
+      extended_warranty: product.extended_warranty || '',
+      rating: product.rating != null ? String(product.rating) : '',
+      review_count: product.review_count != null ? String(product.review_count) : '',
       stock: product.stock != null ? String(product.stock) : '1',
       ...(Object.prototype.hasOwnProperty.call(product, 'description')
         ? { description: product.description || '' }
@@ -330,14 +380,34 @@ export default function AdminPage() {
 
       const finalImageUrls = [...existingImageUrls, ...newlyUploadedUrls];
 
+      const parseOptionalNumber = (val) => {
+        if (val === '' || val == null) return null;
+        const num = Number(val);
+        return Number.isNaN(num) || num < 0 ? null : num;
+      };
+
+      const parseOptionalInt = (val) => {
+        if (val === '' || val == null) return null;
+        const num = parseInt(val, 10);
+        return Number.isNaN(num) || num < 0 ? null : num;
+      };
+
       const payload = {
         name: trimmedName,
         brand: form.brand.trim(),
         category: form.category,
-        storage: form.storage.trim() || null,
+        storage: form.storage && form.storage !== 'N/A' ? form.storage.trim() : form.storage || null,
         colour: form.colour.trim() || null,
         condition: form.condition,
+        stock_type: form.stock_type || 'Used',
         price: parsedPrice,
+        original_price: parseOptionalNumber(form.original_price),
+        offer_price: parseOptionalNumber(form.offer_price),
+        emi_monthly: parseOptionalNumber(form.emi_monthly),
+        warranty: form.warranty.trim() || null,
+        extended_warranty: form.extended_warranty.trim() || null,
+        rating: parseOptionalNumber(form.rating),
+        review_count: parseOptionalInt(form.review_count),
         stock: parsedStock,
         image_url: finalImageUrls[0] || null,
         image_urls: finalImageUrls,
@@ -494,8 +564,12 @@ export default function AdminPage() {
     return (
       <section className="mx-auto max-w-md px-4 sm:px-6 py-14 sm:py-20">
         <div className="rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] p-8 sm:p-10">
-          <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-white border border-[#E5E5E5] text-black">
-            <Lock className="h-5 w-5" />
+          <div className="mx-auto mb-5 h-14 w-14 rounded-xl overflow-hidden bg-[#0D0D0D]">
+            <img
+              src="/maxmobi.jpeg"
+              alt="MAX MOBILES Logo"
+              className="h-full w-full object-cover scale-105"
+            />
           </div>
 
           <div className="text-center mb-7">
@@ -584,16 +658,25 @@ export default function AdminPage() {
     <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-10">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E5E5E5]">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1428A0]">
-            MAX MOBILES • Admin Console
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black mt-0.5">
-            Stock Management
-          </h1>
-          <p className="text-xs sm:text-sm text-[#555555] mt-0.5">
-            Signed in as <span className="text-black font-medium">{session.user?.email}</span>
-          </p>
+        <div className="flex items-center gap-3.5">
+          <div className="h-11 w-11 rounded-xl overflow-hidden bg-[#0D0D0D] shrink-0">
+            <img
+              src="/maxmobi.jpeg"
+              alt="MAX MOBILES Logo"
+              className="h-full w-full object-cover scale-105"
+            />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1428A0]">
+              MAX MOBILES • Admin Console
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-black mt-0.5">
+              Stock Management
+            </h1>
+            <p className="text-xs sm:text-sm text-[#555555] mt-0.5">
+              Signed in as <span className="text-black font-medium">{session.user?.email}</span>
+            </p>
+          </div>
         </div>
 
         <button
@@ -703,7 +786,7 @@ export default function AdminPage() {
                 className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
               <datalist id="brand-options">
-                {BRANDS.map((brand) => (
+                {ADMIN_BRAND_SUGGESTIONS.map((brand) => (
                   <option key={brand} value={brand} />
                 ))}
               </datalist>
@@ -740,15 +823,19 @@ export default function AdminPage() {
               >
                 Storage
               </label>
-              <input
+              <select
                 id="prod-storage"
                 name="storage"
-                type="text"
                 value={form.storage}
                 onChange={handleFieldChange}
-                placeholder="e.g. 256GB"
-                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
-              />
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              >
+                {STORAGE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Colour */}
@@ -768,6 +855,29 @@ export default function AdminPage() {
                 placeholder="e.g. Natural Titanium"
                 className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
+            </div>
+
+            {/* Device Type (stock_type) */}
+            <div>
+              <label
+                htmlFor="prod-stock-type"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Device Type *
+              </label>
+              <select
+                id="prod-stock-type"
+                name="stock_type"
+                value={form.stock_type}
+                onChange={handleFieldChange}
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              >
+                {STOCK_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Condition */}
@@ -793,13 +903,13 @@ export default function AdminPage() {
               </select>
             </div>
 
-            {/* Price */}
+            {/* Selling Price */}
             <div>
               <label
                 htmlFor="prod-price"
                 className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
               >
-                Price (₹) *
+                Selling Price (₹) *
               </label>
               <input
                 id="prod-price"
@@ -810,7 +920,157 @@ export default function AdminPage() {
                 step="1"
                 value={form.price}
                 onChange={handleFieldChange}
-                placeholder="e.g. 64999"
+                placeholder="e.g. 58000"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+            </div>
+
+            {/* Original MRP */}
+            <div>
+              <label
+                htmlFor="prod-original-price"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                MRP / Strike Price (₹)
+              </label>
+              <input
+                id="prod-original-price"
+                name="original_price"
+                type="number"
+                min="0"
+                step="1"
+                value={form.original_price}
+                onChange={handleFieldChange}
+                placeholder="e.g. 98900 (optional)"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+            </div>
+
+            {/* Offer Price */}
+            <div>
+              <label
+                htmlFor="prod-offer-price"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Offer / Deal Price (₹)
+              </label>
+              <input
+                id="prod-offer-price"
+                name="offer_price"
+                type="number"
+                min="0"
+                step="1"
+                value={form.offer_price}
+                onChange={handleFieldChange}
+                placeholder="Optional deal price"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+            </div>
+
+            {/* Monthly EMI */}
+            <div>
+              <label
+                htmlFor="prod-emi"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Monthly EMI (₹/mo)
+              </label>
+              <input
+                id="prod-emi"
+                name="emi_monthly"
+                type="number"
+                min="0"
+                step="1"
+                value={form.emi_monthly}
+                onChange={handleFieldChange}
+                placeholder="e.g. 3433 (optional)"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+            </div>
+
+            {/* Warranty */}
+            <div>
+              <label
+                htmlFor="prod-warranty"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Warranty
+              </label>
+              <input
+                id="prod-warranty"
+                name="warranty"
+                type="text"
+                list="warranty-options"
+                value={form.warranty}
+                onChange={handleFieldChange}
+                placeholder="e.g. 6 Months Store Warranty"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+              <datalist id="warranty-options">
+                {WARRANTY_OPTIONS.map((w) => (
+                  <option key={w} value={w} />
+                ))}
+              </datalist>
+            </div>
+
+            {/* Extended Warranty Note */}
+            <div>
+              <label
+                htmlFor="prod-ext-warranty"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Extended Warranty Note
+              </label>
+              <input
+                id="prod-ext-warranty"
+                name="extended_warranty"
+                type="text"
+                value={form.extended_warranty}
+                onChange={handleFieldChange}
+                placeholder="e.g. +6 months available in-store"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+            </div>
+
+            {/* Rating */}
+            <div>
+              <label
+                htmlFor="prod-rating"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Rating (0–5)
+              </label>
+              <input
+                id="prod-rating"
+                name="rating"
+                type="number"
+                min="0"
+                max="5"
+                step="0.1"
+                value={form.rating}
+                onChange={handleFieldChange}
+                placeholder="e.g. 4.9"
+                className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
+              />
+            </div>
+
+            {/* Review Count */}
+            <div>
+              <label
+                htmlFor="prod-reviews"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#555555] mb-1.5"
+              >
+                Review Count
+              </label>
+              <input
+                id="prod-reviews"
+                name="review_count"
+                type="number"
+                min="0"
+                step="1"
+                value={form.review_count}
+                onChange={handleFieldChange}
+                placeholder="e.g. 83"
                 className="w-full rounded-xl bg-white border border-[#E5E5E5] px-3.5 py-2.5 text-sm text-black placeholder-[#888888] focus:outline-none focus:border-[#1428A0] focus:ring-1 focus:ring-[#1428A0]"
               />
             </div>

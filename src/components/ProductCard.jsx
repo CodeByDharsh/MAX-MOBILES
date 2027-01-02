@@ -1,0 +1,135 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Heart, Image as ImageIcon, ShoppingBag, Check, Star } from 'lucide-react';
+import { formatPriceINR, getProductPricing } from '../lib/catalog.js';
+import { toggleFavorite } from '../hooks/useFavorites.js';
+import { addToCart } from '../hooks/useCart.js';
+
+export default function ProductCard({ product, isSaved = false }) {
+  const [justAdded, setJustAdded] = useState(false);
+
+  const imageSrc = product.image_url || product.image_urls?.[0] || null;
+  const outOfStock = product.stock != null && Number(product.stock) <= 0;
+  const { sellingPrice, originalPrice, discountPercent } = getProductPricing(product);
+  const hasRating = product.rating != null && product.rating !== '' && Number(product.rating) > 0;
+
+  const handleAddToCart = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (outOfStock) return;
+    addToCart(product, 1);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1400);
+  };
+
+  return (
+    <article className="group relative flex flex-col rounded-2xl border border-[#E5E5E5] bg-[#F7F7F7] p-2.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-black/25 hover:bg-white hover:shadow-[0_18px_40px_rgba(0,0,0,0.08)] sm:p-3">
+      <Link
+        to={`/product/${product.id}`}
+        state={{ product }}
+        className="flex flex-1 flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] rounded-xl"
+      >
+        {/* Studio Photo Frame */}
+        <div className="relative mb-2 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#E5E5E5]/70 bg-white sm:mb-3">
+          {imageSrc ? (
+            <img
+              src={imageSrc}
+              alt={product.name}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+            />
+          ) : (
+            <ImageIcon className="h-10 w-10 text-[#A1A1AA]" />
+          )}
+
+          {discountPercent > 0 && (
+            <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+              -{discountPercent}%
+            </span>
+          )}
+        </div>
+
+        {/* Minimal Editorial Info */}
+        <div className="flex flex-1 flex-col items-center text-center">
+          {(product.stock_type || hasRating) && (
+            <div className="mb-1 flex flex-wrap items-center justify-center gap-1">
+              {product.stock_type && (
+                <span className="rounded-full bg-white border border-[#E5E5E5] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#555555]">
+                  {product.stock_type}
+                </span>
+              )}
+              {hasRating && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                  {Number(product.rating).toFixed(1)}
+                  <Star className="h-2.5 w-2.5 fill-emerald-600 text-emerald-600" />
+                </span>
+              )}
+            </div>
+          )}
+
+          <h3 className="line-clamp-2 font-display text-xs font-semibold leading-snug tracking-[-0.015em] text-black transition-colors group-hover:text-[#1428A0] sm:text-sm">
+            {product.name}
+          </h3>
+
+          <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1.5 sm:mt-1.5">
+            <span className="font-display text-sm font-bold text-black sm:text-base tabular-nums">
+              {formatPriceINR(sellingPrice)}
+            </span>
+            {originalPrice && (
+              <span className="text-[11px] text-[#888888] line-through tabular-nums">
+                {formatPriceINR(originalPrice)}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+
+      {/* Action Buttons: View details + subtle Add to Cart */}
+      <div className="mt-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-1.5 pt-2.5 sm:pt-3">
+        <Link
+          to={`/product/${product.id}`}
+          state={{ product }}
+          className="inline-flex flex-1 items-center justify-center rounded-full bg-black px-3 py-1.5 text-[10px] font-semibold text-white transition-colors duration-200 hover:bg-[#1428A0] sm:py-2 sm:text-[11px]"
+        >
+          View details
+        </Link>
+        <button
+          type="button"
+          disabled={outOfStock}
+          onClick={handleAddToCart}
+          aria-label={`Add ${product.name} to cart`}
+          className={`inline-flex items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold transition-colors sm:py-2 sm:text-[11px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+            justAdded
+              ? 'border-[#1428A0] bg-[#EEF2FF] text-[#1428A0]'
+              : 'border-[#E5E5E5] bg-white text-black hover:border-black'
+          }`}
+        >
+          {justAdded ? (
+            <>
+              <Check className="h-3 w-3 shrink-0" />
+              <span>Added</span>
+            </>
+          ) : (
+            <>
+              <ShoppingBag className="h-3 w-3 shrink-0" />
+              <span>Add to Cart</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Save Heart */}
+      <button
+        type="button"
+        onClick={() => toggleFavorite(product)}
+        aria-pressed={isSaved}
+        aria-label={`${isSaved ? 'Remove' : 'Save'} ${product.name} ${
+          isSaved ? 'from' : 'to'
+        } saved gadgets`}
+        className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E5E5] bg-white/95 text-[#555555] shadow-sm transition-colors hover:text-[#1428A0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1428A0] sm:right-5 sm:top-5"
+      >
+        <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#1428A0] text-[#1428A0]' : ''}`} />
+      </button>
+    </article>
+  );
+}

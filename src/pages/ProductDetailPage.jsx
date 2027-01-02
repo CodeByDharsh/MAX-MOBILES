@@ -10,18 +10,20 @@ import {
   ShieldCheck,
   MapPin,
   CheckCircle2,
+  ShoppingBag,
+  Check,
+  Star,
+  CreditCard,
+  Award,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-
-function formatPriceINR(value) {
-  const num = Number(value);
-  if (Number.isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(num);
-}
+import {
+  formatPriceINR,
+  getProductPricing,
+  CONDITION_GRADES,
+  resolveConditionGrade,
+} from '../lib/catalog.js';
+import { addToCart } from '../hooks/useCart.js';
 
 function extractProductImages(product) {
   if (!product) return [];
@@ -65,12 +67,12 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(!initialProduct && isSupabaseConfigured);
   const [error, setError] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [buyNotice, setBuyNotice] = useState(false);
+  const [addedToCart, setAddedToCart] = useState(false);
   const touchStartX = useRef(null);
 
   useEffect(() => {
     setActiveImageIndex(0);
-    setBuyNotice(false);
+    setAddedToCart(false);
     if (!supabase || !id) {
       setLoading(false);
       return;
@@ -147,13 +149,22 @@ export default function ProductDetailPage() {
 
   const stockCount = Number(product.stock ?? 0);
   const inStock = stockCount > 0;
+  const { sellingPrice, originalPrice, discountPercent } = getProductPricing(product);
+  const activeCondition = resolveConditionGrade(product.condition);
+  const hasRating =
+    product.rating != null && product.rating !== '' && Number(product.rating) > 0;
+  const hasEmi =
+    product.emi_monthly != null &&
+    product.emi_monthly !== '' &&
+    Number(product.emi_monthly) > 0;
 
   const specs = [
     { label: 'Brand', value: product.brand },
     { label: 'Category', value: product.category },
+    { label: 'Device Type', value: product.stock_type || 'Used' },
     { label: 'Storage', value: product.storage },
     { label: 'Colour', value: product.colour },
-    { label: 'Condition', value: product.condition },
+    { label: 'Condition', value: product.condition || activeCondition.value },
     {
       label: 'Availability',
       value: inStock ? `${stockCount} unit${stockCount === 1 ? '' : 's'} in stock` : 'Sold out',
@@ -189,27 +200,24 @@ export default function ProductDetailPage() {
         </nav>
       </div>
 
-      {/* Two-Column Studio Layout */}
+      {/* Two-Column Studio + Cashify Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left: Multi-Image Gallery */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-6 space-y-4">
           <div
-            aria-label="Product image gallery"
-            aria-roledescription="carousel"
-            onTouchStart={(event) => {
-              touchStartX.current = event.changedTouches[0]?.clientX ?? null;
+            onTouchStart={(e) => {
+              touchStartX.current = e.touches[0].clientX;
             }}
-            onTouchEnd={(event) => {
-              const endX = event.changedTouches[0]?.clientX;
-              if (touchStartX.current == null || endX == null) return;
-              const swipeDistance = endX - touchStartX.current;
-              if (Math.abs(swipeDistance) > 45 && hasMultipleImages) {
-                if (swipeDistance < 0) handleNext();
+            onTouchEnd={(e) => {
+              if (touchStartX.current == null || !hasMultipleImages) return;
+              const diff = touchStartX.current - e.changedTouches[0].clientX;
+              if (Math.abs(diff) > 40) {
+                if (diff > 0) handleNext();
                 else handlePrev();
               }
               touchStartX.current = null;
             }}
-            className="relative flex aspect-square w-full touch-pan-y items-center justify-center overflow-hidden rounded-3xl border border-[#E5E5E5] bg-[#F5F5F7] sm:aspect-[4/3]"
+            className="relative aspect-square sm:aspect-[4/3] w-full overflow-hidden rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] flex items-center justify-center"
           >
             {activeImage ? (
               <img
@@ -275,8 +283,9 @@ export default function ProductDetailPage() {
           )}
         </div>
 
-        {/* Right: Product Info & Full Specs */}
-        <div className="lg:col-span-5 space-y-6">
+        {/* Right: Cashify-Style Product Info, Condition Tiers, Warranty & Specs */}
+        <div className="lg:col-span-6 space-y-6">
+          {/* Brand + Badges Row */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               {product.brand && (
@@ -284,9 +293,25 @@ export default function ProductDetailPage() {
                   {product.brand}
                 </span>
               )}
-              {product.category && (
-                <span className="text-xs text-[#555555]">
-                  • {product.category}
+              {product.stock_type && (
+                <span className="rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-2.5 py-0.5 text-[11px] font-semibold text-black">
+                  {product.stock_type}
+                </span>
+              )}
+              {product.storage && (
+                <span className="rounded-full bg-[#F5F5F7] border border-[#E5E5E5] px-2.5 py-0.5 text-[11px] font-semibold text-black">
+                  {product.storage}
+                </span>
+              )}
+              {hasRating && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  <span>{Number(product.rating).toFixed(1)}</span>
+                  <Star className="h-3 w-3 fill-white text-white" />
+                  {product.review_count ? (
+                    <span className="font-medium text-white/90">
+                      | {product.review_count} reviews
+                    </span>
+                  ) : null}
                 </span>
               )}
             </div>
@@ -295,19 +320,41 @@ export default function ProductDetailPage() {
               {product.name}
             </h1>
 
-            <div className="flex items-baseline gap-3 pt-1">
-              <span className="font-display text-3xl font-bold text-black">
-                {formatPriceINR(product.price)}
-              </span>
-              <span
-                className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold ${
-                  inStock
-                    ? 'bg-[#EEF2FF] text-[#1428A0]'
-                    : 'bg-[#F5F5F7] text-[#555555]'
-                }`}
-              >
-                {inStock ? 'In stock' : 'Sold out'}
-              </span>
+            {/* Cashify-Style Pricing */}
+            <div className="pt-1 space-y-1.5">
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="font-display text-3xl sm:text-4xl font-extrabold text-black tabular-nums">
+                  {formatPriceINR(sellingPrice)}
+                </span>
+                {originalPrice && (
+                  <span className="text-base sm:text-lg text-[#888888] line-through tabular-nums">
+                    {formatPriceINR(originalPrice)}
+                  </span>
+                )}
+                {discountPercent > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                    -{discountPercent}%
+                  </span>
+                )}
+                <span
+                  className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold ${
+                    inStock
+                      ? 'bg-[#EEF2FF] text-[#1428A0]'
+                      : 'bg-[#F5F5F7] text-[#555555]'
+                  }`}
+                >
+                  {inStock ? 'In stock' : 'Sold out'}
+                </span>
+              </div>
+
+              {hasEmi && (
+                <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#1428A0]">
+                  <CreditCard className="h-4 w-4 shrink-0" />
+                  <span>
+                    {formatPriceINR(product.emi_monthly)}/month EMI available
+                  </span>
+                </p>
+              )}
             </div>
 
             {product.description && (
@@ -318,44 +365,125 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Primary Pill CTAs */}
-          <div className="space-y-3 pt-1">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled={!inStock}
-                onClick={() => setBuyNotice(true)}
-                className="flex-1 min-w-[160px] inline-flex items-center justify-center rounded-full bg-black px-7 py-3.5 text-sm font-semibold text-white hover:bg-[#1428A0] disabled:bg-[#D4D4D8] disabled:cursor-not-allowed transition-colors cursor-pointer"
+                onClick={() => {
+                  addToCart(product, 1);
+                  setAddedToCart(true);
+                  setTimeout(() => setAddedToCart(false), 1800);
+                }}
+                className={`flex-1 min-w-[155px] inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white disabled:bg-[#D4D4D8] disabled:cursor-not-allowed transition-colors cursor-pointer ${
+                  addedToCart ? 'bg-[#1428A0]' : 'bg-black hover:bg-[#1428A0]'
+                }`}
               >
-                {inStock ? 'Buy now' : 'Out of stock'}
+                {addedToCart ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    <span>Added to Cart</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="h-4 w-4" />
+                    <span>{inStock ? 'Add to Cart' : 'Out of stock'}</span>
+                  </>
+                )}
               </button>
               <a
                 href={`https://wa.me/917305685950?text=${encodeURIComponent(
-                  `Hi MAX MOBILES, I'm interested in ${product.name} (${formatPriceINR(product.price)}). Is it available?`,
+                  `Hi MAX MOBILES, I'm interested in ${product.name} (${formatPriceINR(sellingPrice)}). Is it available?`,
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 min-w-[140px] inline-flex items-center justify-center rounded-full bg-white border border-[#E5E5E5] hover:border-[#128C7E] hover:text-[#128C7E] px-6 py-3.5 text-sm font-semibold text-black transition-colors"
+                className="flex-1 min-w-[155px] inline-flex items-center justify-center rounded-full bg-white border border-[#E5E5E5] hover:border-[#128C7E] hover:text-[#128C7E] px-6 py-3.5 text-sm font-semibold text-black transition-colors"
               >
-                Enquire on WhatsApp
+                Order on WhatsApp
               </a>
             </div>
 
-            {buyNotice && (
+            {addedToCart && (
               <div
                 role="status"
-                className="flex items-start gap-2.5 rounded-2xl bg-[#F5F5F7] border border-[#1428A0]/25 px-4 py-3 text-xs sm:text-sm text-black animate-fade-in"
+                className="flex items-center justify-between gap-2.5 rounded-2xl bg-[#EEF2FF] border border-[#1428A0]/25 px-4 py-3 text-xs sm:text-sm text-black animate-fade-in"
               >
-                <CheckCircle2 className="h-4 w-4 text-[#1428A0] shrink-0 mt-0.5" />
-                <span>
-                  Online checkout is coming soon. Visit <strong>MAX MOBILES, OMR Chennai</strong>{' '}
-                  to inspect and purchase <strong>{product.name}</strong>.
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-[#1428A0] shrink-0" />
+                  <span>
+                    <strong>{product.name}</strong> added to your cart.
+                  </span>
                 </span>
+                <Link
+                  to="/cart"
+                  className="font-semibold text-[#1428A0] hover:underline shrink-0"
+                >
+                  View Cart →
+                </Link>
               </div>
             )}
           </div>
 
+          {/* 3-Tier Condition Card */}
+          <div className="rounded-3xl bg-[#F5F5F7] border border-[#E5E5E5] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-black">
+                Device Condition
+              </h2>
+              <span className="rounded-full bg-black px-3 py-0.5 text-[11px] font-semibold text-white">
+                {activeCondition.shortLabel}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {CONDITION_GRADES.map((grade) => {
+                const isSelected = grade.value === activeCondition.value;
+                return (
+                  <div
+                    key={grade.value}
+                    className={`rounded-2xl border px-2.5 py-2.5 text-center transition-colors ${
+                      isSelected
+                        ? 'bg-white border-black ring-1 ring-black text-black'
+                        : 'bg-white/60 border-[#E5E5E5] text-[#888888]'
+                    }`}
+                  >
+                    <p className="text-[11px] sm:text-xs font-bold leading-tight">
+                      {grade.shortLabel}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <ul className="space-y-1.5 text-xs sm:text-[13px] text-[#555555]">
+              {activeCondition.bullets.map((bullet) => (
+                <li key={bullet} className="flex items-start gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{bullet}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Warranty Box */}
+          {(product.warranty || product.extended_warranty) && (
+            <div className="rounded-3xl bg-white border border-[#E5E5E5] p-5 flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-[#1428A0]">
+                <Award className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-display text-sm font-bold text-black">
+                  {product.warranty || 'Store Warranty Included'}
+                </p>
+                {product.extended_warranty && (
+                  <p className="text-xs text-[#555555]">{product.extended_warranty}</p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Trust Micro-Row */}
-          <div className="grid grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-2 gap-3">
             <div className="flex items-center gap-2.5 rounded-2xl bg-[#F5F5F7] border border-[#E5E5E5] px-4 py-3">
               <ShieldCheck className="h-4 w-4 text-[#1428A0] shrink-0" />
               <span className="text-xs font-medium text-black">Quality inspected</span>

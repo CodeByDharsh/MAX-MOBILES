@@ -10,6 +10,8 @@ import ChatWidget from './components/ChatWidget.jsx';
 import SocialDock from './components/SocialDock.jsx';
 import PlaceholderPage from './pages/PlaceholderPage.jsx';
 import ProductDetailPage from './pages/ProductDetailPage.jsx';
+import BrandPage from './pages/BrandPage.jsx';
+import CartPage from './pages/CartPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import SavedPage from './pages/SavedPage.jsx';
 import { supabase, isSupabaseConfigured } from './lib/supabase.js';
@@ -28,10 +30,7 @@ function HomePage({
   return (
     <>
       {/* Layer 3 – Brands Row */}
-      <BrandsRow
-        selectedBrand={selectedBrand}
-        onSelectBrand={setSelectedBrand}
-      />
+      <BrandsRow />
 
       {/* Layer 4 – Offer Carousel + Live Studio Product Grid */}
       <TodaysStockBanner
@@ -121,6 +120,20 @@ export default function App() {
             }
           />
           <Route path="/product/:id" element={<ProductDetailPage />} />
+          <Route
+            path="/brand/:brandName"
+            element={
+              <>
+                <BrandsRow />
+                <BrandPage
+                  products={products}
+                  loading={productsLoading}
+                  error={productsError}
+                />
+              </>
+            }
+          />
+          <Route path="/cart" element={<CartPage />} />
           <Route path="/saved" element={<SavedPage />} />
           <Route
             path="/gadgets"
@@ -179,9 +192,18 @@ export default function App() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {/* Column 1 — Max Mobiles */}
             <div className="space-y-3">
-              <p className="font-display text-lg font-bold tracking-[-0.02em] text-white">
-                MAX MOBILES
-              </p>
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-lg overflow-hidden bg-[#0D0D0D] shrink-0">
+                  <img
+                    src="/maxmobi.jpeg"
+                    alt="MAX MOBILES Logo"
+                    className="h-full w-full object-cover scale-105"
+                  />
+                </div>
+                <p className="font-logo text-base font-bold tracking-[0.04em] text-white">
+                  MAX MOBILES
+                </p>
+              </div>
               <p className="text-xs text-white/70 leading-relaxed">
                 Quality-checked pre-owned smartphones &amp; gadgets in OMR Chennai.
               </p>
